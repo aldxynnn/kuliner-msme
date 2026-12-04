@@ -34,3 +34,6 @@ npm-debug.log*
 # Local dev helper scripts
 start-local.bat
 stop-local.bat
+
+AGENTS.md
+*.tsbuildinfo

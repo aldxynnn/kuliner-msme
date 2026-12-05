@@ -32,13 +32,9 @@ This repository contains three core applications:
 
 
 | Component | Directory | Target Users | Core Technologies |
-
 | :--- | :--- | :--- | :--- |
-
 | **Customer Web** | `customer-web/` | Diners (*Dine In* via table QR & *Take Away*) | React 18, Vite 5, TypeScript, Tailwind CSS 3, Lucide React |
-
 | **Admin Android POS** | `admin-android/` | Cashiers & restaurant operations managers | Native Kotlin, Jetpack Compose, Material 3, Retrofit 2, Coil |
-
 | **Backend REST API** | `backend/` | Centralized API for Web & Android clients | NestJS 10, TypeScript, Prisma ORM 5, PostgreSQL 16, JWT, Multer + Cloudinary |
 
 
@@ -114,19 +110,12 @@ Customer Web and Admin Android share a unified design language:
 
 
 | Token | Hex Code | Usage |
-
 | :--- | :--- | :--- |
-
 | **Deep Roast Ink** | `#171311` | Primary text, active controls, order ticket & ledger headers |
-
 | **Lengkuas Vermilion (Primary)** | `#C84319` | Primary actions, brand highlights, checkout & POS CTAs |
-
 | **Pandan Leaf Green (Success)** | `#14533C` | Active table tags, paid status, payment confirmations |
-
 | **Alabaster Paper (Canvas)** | `#FBF9F5` | Main page and screen background |
-
 | **Pure White (Surface)** | `#FFFFFF` | Cards, ticket panels, form inputs, modals, drawers |
-
 | **Warning / Error / Info** | `#B4690E` / `#B92D26` / `#1D5A7E` | Pending payment, cancellations/expenses, kitchen queue |
 
 
@@ -512,23 +501,14 @@ CLOUDINARY_API_SECRET=<api_secret>
 
 
 | Module | Methods & Paths | Auth | Description |
-
 | :--- | :--- | :--- | :--- |
-
 | **Auth** | `POST /api/auth/login`, `GET /api/auth/me` | Public / JWT | Cashier/admin login & active user profile |
-
 | **Categories** | `GET /api/categories`, `GET /api/categories/:id`, `POST /api/categories`, `PUT /api/categories/:id`, `DELETE /api/categories/:id` | Public GET, JWT Mutations | Menu category management |
-
 | **Products** | `GET /api/products`, `GET /api/products/:id`, `POST /api/products`, `PUT /api/products/:id`, `PATCH /api/products/:id/availability`, `PATCH /api/products/reorder`, `POST /api/products/upload`, `DELETE /api/products/:id` | Public GET, JWT Mutations | Menu catalog, photo upload, stock toggle, and custom ordering |
-
 | **Tables** | `GET /api/tables`, `GET /api/tables/by-number/:tableNumber`, `GET /api/tables/:id`, `POST /api/tables`, `PUT /api/tables/:id`, `DELETE /api/tables/:id` | Public GET, JWT Mutations | Dining table & QR ordering URL management |
-
 | **Orders** | `POST /api/orders`, `POST /api/orders/cashier`, `GET /api/orders`, `GET /api/orders/track/:orderNumber`, `GET /api/orders/:id`, `GET /api/orders/:id/receipt`, `PATCH /api/orders/:id/status`, `POST /api/orders/:id/cancel` | Public Customer, JWT Cashier/Admin | Ordering, live tracking, kitchen transitions, cancellations, and receipts |
-
 | **Payments** | `POST /api/payments/confirm`, `GET /api/payments/unpaid`, `GET /api/payments/history` | JWT | Payment confirmation & paid transaction history |
-
 | **Expenses** | `GET /api/expenses`, `GET /api/expenses/:id`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` | JWT | Operational expense tracking |
-
 | **Reports** | `GET /api/reports/dashboard`, `GET /api/reports/financial?period=daily\|monthly` | JWT | Dashboard KPIs & daily/monthly operational surplus reports |
 
 
@@ -542,15 +522,10 @@ CLOUDINARY_API_SECRET=<api_secret>
 
 
 | Component | Platform | Endpoint / URL |
-
 | :--- | :--- | :--- |
-
 | **Customer Web** | Vercel | `https://aroma-ayam-goreng-lengkuas.vercel.app` |
-
 | **Backend REST API** | Railway | `https://kuliner-msme-production.up.railway.app/api` |
-
 | **Database** | Neon PostgreSQL | Serverless PostgreSQL (Pooled + Direct URL) |
-
 | **Media Storage** | Cloudinary CDN | Production menu image storage |
 
 

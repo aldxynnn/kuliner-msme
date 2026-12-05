@@ -1,4 +1,6 @@
-# AROMA POS — Sistem Pemesanan Mandiri & Operasional Kasir Kuliner UMKM
+# AROMA POS — Culinary MSME Self-Ordering & Cashier Operations Platform
+
+[CI](https://www.google.com/search?q=https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml)
 
 [![NestJS](https://img.shields.io/badge/Backend-NestJS_v10-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
 [![React](https://img.shields.io/badge/Customer_Web-React_v18-61DAFB?logo=react&logoColor=black)](https://react.dev)
@@ -9,280 +11,564 @@
 [![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind_CSS_v3-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Cloudinary](https://img.shields.io/badge/Media_Storage-Cloudinary_CDN-3448C5?logo=cloudinary&logoColor=white)](https://cloudinary.com)
 
-**AROMA POS** adalah sistem pemesanan makanan mandiri dan manajemen operasional kasir terintegrasi untuk UMKM kuliner **AROMA – Ayam Goreng Lengkuas**. Seluruh platform terhubung ke satu **Backend REST API (NestJS + Prisma)** dan satu database **PostgreSQL** sebagai *Single Source of Truth*.
+**AROMA POS** is an integrated self-ordering and cashier operations platform built for the culinary MSME **AROMA – Ayam Goreng Lengkuas**. Every client connects to a unified **NestJS + Prisma REST API** backed by a single **PostgreSQL** database as the *Single Source of Truth*.
+
+
+
+**Live Customer Web Demo:** [https://aroma-ayam-goreng-lengkuas.vercel.app](https://aroma-ayam-goreng-lengkuas.vercel.app)
+
+
 
 ---
 
-## 1. Ringkasan Sistem
 
-Repository ini terdiri dari tiga komponen utama:
 
-| Komponen | Folder | Target Pengguna | Teknologi Utama |
+## 1. System Overview
+
+
+
+This repository contains three core applications:
+
+
+
+| Component | Directory | Target Users | Core Technologies |
+
 | :--- | :--- | :--- | :--- |
-| **Customer Web** | `customer-web/` | Pelanggan (*Dine In* via QR meja & *Take Away*) | React 18, Vite 5, TypeScript, Tailwind CSS 3, Lucide React |
-| **Admin Android POS** | `admin-android/` | Kasir & pengelola operasional resto | Native Kotlin, Jetpack Compose, Material 3, Retrofit 2, Coil |
-| **Backend REST API** | `backend/` | Layanan data terpusat untuk Web & Android | NestJS 10, TypeScript, Prisma ORM 5, PostgreSQL 16, JWT, Multer + Cloudinary |
+
+| **Customer Web** | `customer-web/` | Diners (*Dine In* via table QR & *Take Away*) | React 18, Vite 5, TypeScript, Tailwind CSS 3, Lucide React |
+
+| **Admin Android POS** | `admin-android/` | Cashiers & restaurant operations managers | Native Kotlin, Jetpack Compose, Material 3, Retrofit 2, Coil |
+
+| **Backend REST API** | `backend/` | Centralized API for Web & Android clients | NestJS 10, TypeScript, Prisma ORM 5, PostgreSQL 16, JWT, Multer + Cloudinary |
+
+
 
 ---
 
-## 2. Fitur yang Diimplementasikan
+
+
+## 2. Implemented Features
+
+
 
 ### Customer Web (`customer-web`)
-- **Deteksi Meja Otomatis via URL QR:** Membaca parameter `?table=Meja 01` secara otomatis saat pelanggan memindai QR meja, dengan input nomor meja manual jika pelanggan mengakses tanpa parameter QR pada mode *Dine In*.
-- **Pilihan Tipe Pesanan:** *Dine In* (Makan di Tempat) dan *Take Away* (Bawa Pulang).
-- **Penjelajahan Menu Responsif:** Filter kategori *sticky* (terurut mengikuti `sortOrder` dari backend), pencarian menu, kartu produk responsif (mobile-first hingga desktop), serta indikator status ketersediaan (*Tersedia* / *Habis*).
-- **Detail Produk & Catatan Khusus:** Modal detail produk dengan pengaturan kuantitas dan catatan khusus per item.
-- **Keranjang & Checkout:** Drawer keranjang dengan pengaturan kuantitas, penghapusan item, input nama pemesan opsional, dan pilihan metode pembayaran (**QRIS** atau **Bayar di Kasir / Tunai**).
-- **Pelacakan Pesanan Live & Ringkasan Struk:** Pembaruan status otomatis setiap 5 detik (`GET /api/orders/track/:orderNumber`), tampilan tahapan progres dapur, tampilan kode QRIS untuk verifikasi kasir, serta ringkasan struk digital saat pembayaran lunas.
+
+- **Automatic Table Detection via QR URL:** Automatically reads `?table=Meja 01` when customers scan a table QR code, with manual table input fallback for *Dine In* orders without a QR parameter.
+
+- **Order Type Selection:** Supports both *Dine In* and *Take Away* flows.
+
+- **Responsive Menu Browsing:** Sticky category filter bar (ordered by backend `sortOrder`), real-time search, responsive product cards (mobile-first to desktop), and live availability badges (*Available* / *Sold Out*).
+
+- **Product Details & Kitchen Notes:** Detail modal with quantity controls and per-item special kitchen notes.
+
+- **Cart & Checkout:** Interactive order ticket drawer with quantity editing, item removal, optional customer name, and payment method selection (**QRIS** or **Cash / Pay at Cashier**).
+
+- **Live Order Tracking & Digital Receipt:** Automatic status polling every 5 seconds (`GET /api/orders/track/:orderNumber`), kitchen progress stages, QRIS display for cashier verification, and a digital receipt summary once paid.
+
+
 
 ### Admin Android POS (`admin-android`)
-- **Autentikasi Kasir/Admin:** Login berbasis JWT (`TokenManager` + `AuthInterceptor`) dan halaman **Profil & Akun** dengan konfirmasi logout.
-- **Dashboard Operasional:** Ringkasan omzet lunas hari ini, jumlah transaksi lunas, pesanan selesai, pesanan aktif dapur, dan tagihan belum bayar, serta akses cepat pengelolaan resto.
-- **Kasir POS Manual:** Pembuatan pesanan langsung dari kasir untuk *Dine In* (pilih meja) maupun *Take Away* dengan keranjang bottom sheet dan metode bayar Tunai/QRIS.
-- **Manajemen Pesanan & Alur Dapur:** Filter status (`Belum Bayar`, `Masuk Antrean`, `Sedang Dimasak`, `Siap Disajikan`, `Selesai`, `Dibatalkan`), detail pesanan, pembaruan status dapur bertahap untuk pesanan lunas, pembatalan pesanan belum bayar, serta struk digital.
-- **Konfirmasi & Riwayat Pembayaran:** Daftar pesanan belum lunas untuk verifikasi pembayaran Tunai/QRIS oleh kasir serta tab riwayat pembayaran lunas.
-- **Manajemen Menu & Penataan Urutan:** Tambah/edit/hapus menu, toggle ketersediaan langsung tersinkronisasi ke Customer Web, unggah foto dari galeri HP (Cloudinary / fallback lokal), serta mode penataan urutan produk (*custom sorting* via `PATCH /api/products/reorder`).
-- **Manajemen Kategori & Meja QR:** Pengelolaan kategori menu (tambah, edit, hapus) serta pengelolaan meja (tambah, hapus, lihat tautan QR meja).
-- **Biaya Operasional & Laporan Surplus:** Pencatatan dan penghapusan pengeluaran operasional harian serta laporan keuangan harian dan bulanan (*Surplus Operasional = Total Omzet Lunas − Total Pengeluaran*).
-- **Struk Digital, Cetak & Ekspor PDF:** Tampilan struk resmi *Ayam Goreng Lengkuas Aroma*, cetak melalui Android `PrintManager`, dan simpan PDF ke folder `Downloads`.
-- **Notifikasi Pesanan Masuk & Pusat Notifikasi:** Pemantauan pesanan baru melalui `OrderMonitorService`, badge angka pada navigasi, dan halaman daftar notifikasi (`NotificationsScreen`).
+
+- **Cashier/Admin Authentication:** JWT-based login (`TokenManager` + `AuthInterceptor`) and **Profile & Account** screen with logout confirmation.
+
+- **Operations Dashboard:** Real-time summary of today's paid revenue, paid transaction count, completed orders, active kitchen queue, unpaid bills, and quick-access operational shortcuts.
+
+- **Manual Cashier POS:** Walk-in order creation for *Dine In* (table picker) and *Take Away* with a bottom-sheet cart and Cash/QRIS payment options.
+
+- **Order Management & Kitchen Workflow:** Status filtering (`Unpaid`, `Queued`, `Cooking`, `Ready`, `Completed`, `Cancelled`), order details, step-by-step kitchen status transitions for paid orders, unpaid order cancellation, and digital receipts.
+
+- **Payment Confirmation & History:** Unpaid order queue for cashier Cash/QRIS verification alongside a paid transaction history tab.
+
+- **Menu & Custom Order Management:** Create/edit/delete menu items, real-time availability toggle synced to Customer Web, gallery photo uploads (Cloudinary / local fallback), and custom product ordering (`PATCH /api/products/reorder`).
+
+- **Category & Table QR Management:** Full CRUD for menu categories and dining tables, including generated table QR ordering links.
+
+- **Operational Expenses & Surplus Reports:** Daily operational expense tracking and daily/monthly financial surplus reports (*Operational Surplus = Total Paid Revenue − Total Expenses*).
+
+- **Digital Receipt, Printing & PDF Export:** Branded *Ayam Goreng Lengkuas Aroma* receipt view, direct printing via Android `PrintManager`, and PDF export to `Downloads`.
+
+- **Incoming Order Alerts & Notification Center:** Background order monitoring via `OrderMonitorService`, unread navigation badges, and a dedicated `NotificationsScreen`.
+
+
 
 ### Backend REST API (`backend`)
-- **REST API Modular (NestJS):** Modul `auth`, `categories`, `products`, `tables`, `orders`, `payments`, `expenses`, dan `reports`.
-- **Dual-Mode Upload Gambar:** Mengunggah ke Cloudinary jika kredensial tersedia di environment, atau menyimpan ke folder lokal `/uploads` saat pengembangan lokal.
-- **Keamanan & Integritas Data:** Hash kata sandi dengan `bcrypt`, proteksi endpoint dengan `JwtAuthGuard`, validasi DTO global (`ValidationPipe`), dan transaksi Prisma (`prisma.$transaction`) pada operasi kritikal.
+
+- **Modular NestJS Architecture:** Dedicated modules for `auth`, `categories`, `products`, `tables`, `orders`, `payments`, `expenses`, and `reports`.
+
+- **Dual-Mode Image Uploads:** Automatically uploads menu photos to Cloudinary when credentials are present, falling back to local `/uploads` during local development.
+
+- **Security & Data Integrity:** `bcrypt` password hashing, `JwtAuthGuard` route protection, global DTO validation (`ValidationPipe`), and atomic Prisma transactions (`prisma.$transaction`) for critical operations.
+
+
 
 ---
 
-## 3. Identitas Visual (Aroma POS Design System)
 
-Customer Web dan Admin Android berbagi sistem desain yang seragam:
 
-| Token | Kode Warna | Penggunaan |
+## 3. Visual Identity (Aroma POS Design System)
+
+
+
+Customer Web and Admin Android share a unified design language:
+
+
+
+| Token | Hex Code | Usage |
+
 | :--- | :--- | :--- |
-| **Deep Roast Ink** | `#171311` | Teks utama, kontrol aktif, header tiket & ledger |
-| **Lengkuas Vermilion (Primary)** | `#C84319` | Aksi utama, highlight brand, CTA checkout & pos |
-| **Pandan Leaf Green (Success)** | `#14533C` | Tag meja aktif, status lunas, konfirmasi bayar |
-| **Alabaster Paper (Canvas)** | `#FBF9F5` | Latar belakang utama halaman & layar |
-| **Pure White (Surface)** | `#FFFFFF` | Kartu, panel tiket, form input, modal, drawer |
-| **Warning / Error / Info** | `#B4690E` / `#B92D26` / `#1D5A7E` | Menunggu bayar, pembatalan/biaya, antrean dapur |
 
-Detail lengkap sistem desain terdokumentasi pada [DESIGN.md](DESIGN.md).
+| **Deep Roast Ink** | `#171311` | Primary text, active controls, order ticket & ledger headers |
+
+| **Lengkuas Vermilion (Primary)** | `#C84319` | Primary actions, brand highlights, checkout & POS CTAs |
+
+| **Pandan Leaf Green (Success)** | `#14533C` | Active table tags, paid status, payment confirmations |
+
+| **Alabaster Paper (Canvas)** | `#FBF9F5` | Main page and screen background |
+
+| **Pure White (Surface)** | `#FFFFFF` | Cards, ticket panels, form inputs, modals, drawers |
+
+| **Warning / Error / Info** | `#B4690E` / `#B92D26` / `#1D5A7E` | Pending payment, cancellations/expenses, kitchen queue |
+
+
+
+Full design specifications are documented in [DESIGN.md](DESIGN.md).
+
+
 
 ---
 
-## 4. Arsitektur Sistem
+
+
+## 4. System Architecture
+
+
 
 ```mermaid
+
 flowchart TD
-    subgraph Clients["Aplikasi Klien"]
+
+    subgraph Clients["Client Applications"]
+
         A["Customer Web\n(React + Vite + Tailwind)"]
+
         B["Admin Android POS\n(Kotlin + Jetpack Compose)"]
+
     end
 
-    subgraph Server["Server & Penyimpanan"]
+
+
+    subgraph Server["Backend & Storage"]
+
         C["Backend REST API\n(NestJS + Prisma ORM)"]
-        D["PostgreSQL 16\n(Neon / Docker Lokal)"]
+
+        D["PostgreSQL 16\n(Neon / Local Docker)"]
+
         E["Media Storage\n(Cloudinary CDN / Local /uploads)"]
+
     end
+
+
 
     A -->|REST API| C
+
     B -->|Retrofit 2 + JWT| C
+
     C -->|Prisma Client| D
-    C -->|Upload Foto Menu| E
-    A -.->|Tampil Foto Menu| E
-    B -.->|Tampil Foto Menu| E
+
+    C -->|Upload Menu Photos| E
+
+    A -.->|Render Menu Photos| E
+
+    B -.->|Render Menu Photos| E
+
 ```
 
-Penjelasan arsitektur dan skema relasional database tersedia pada [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+
+Detailed system architecture and database ERD are available in [docs/ARCHITECTURE.md](https://www.google.com/search?q=docs/ARCHITECTURE.md).
+
+
 
 ---
 
-## 5. Struktur Repository
+
+
+## 5. Repository Structure
+
+
 
 ```text
+
 kuliner-msme/
-├── admin-android/                       # Aplikasi Native Android POS (Kotlin + Compose + Material 3)
+
+├── .github/workflows/ci.yml             # Parallel GitHub Actions CI (Backend + Customer Web)
+
+├── admin-android/                       # Native Android POS App (Kotlin + Compose + Material 3)
+
 │   ├── app/src/main/java/com/kuliner/msme/admin/
-│   │   ├── MainActivity.kt              # Entry point & penanganan sesi login
+
+│   │   ├── MainActivity.kt              # Entry point & auth session handling
+
 │   │   ├── data/
+
 │   │   │   ├── api/                     # ApiService, RetrofitClient, AuthInterceptor, TokenManager
-│   │   │   └── model/                   # Data models & helper URL gambar/QR
-│   │   ├── notification/                # OrderMonitorService, NotificationCenter, OrderNotifier, dll.
+
+│   │   │   └── model/                   # Data models & image/QR URL helpers
+
+│   │   ├── notification/                # OrderMonitorService, NotificationCenter, OrderNotifier
+
 │   │   └── ui/
-│   │       ├── MainScreen.kt            # Shell navigasi utama & bottom navigation bar
+
+│   │       ├── MainScreen.kt            # Main navigation shell & bottom navigation bar
+
 │   │       ├── components/              # AromaComponents, NotificationComponents
+
 │   │       ├── screens/                 # Login, Dashboard, Orders, CashierOrder, Payments,
+
 │   │       │                            # Products, Categories, Tables, Expenses, Reports,
+
 │   │       │                            # ReceiptDialog, Notifications, Profile
+
 │   │       ├── theme/                   # Color.kt, Type.kt, Theme.kt (Aroma POS Design System)
+
 │   │       └── util/                    # UserDisplay.kt
-│   ├── local.properties.example         # Template sdk.dir & aroma.apiBaseUrl lokal
+
+│   ├── local.properties.example         # Template for sdk.dir & local aroma.apiBaseUrl
+
 │   └── app/build.gradle.kts             # BuildConfig API_BASE_URL (debug: 10.0.2.2:3000)
+
 │
+
 ├── backend/                             # Backend REST API (NestJS + Prisma ORM)
+
 │   ├── prisma/                          # schema.prisma, migrations/, seed.ts
+
 │   ├── src/
-│   │   ├── auth/                        # Login JWT, guard, decorator
-│   │   ├── categories/                  # CRUD kategori menu
-│   │   ├── products/                    # CRUD produk, upload foto, toggle stok, reorder
-│   │   ├── tables/                      # CRUD meja & generator tautan QR
-│   │   ├── orders/                      # Order pelanggan, kasir, tracking, status, cancel, struk
-│   │   ├── payments/                    # Konfirmasi bayar, daftar belum lunas, riwayat bayar
-│   │   ├── expenses/                    # CRUD pengeluaran operasional
-│   │   ├── reports/                     # Ringkasan dashboard & laporan surplus harian/bulanan
+
+│   │   ├── auth/                        # JWT login, guards, decorators
+
+│   │   ├── categories/                  # Menu category CRUD
+
+│   │   ├── products/                    # Product CRUD, photo uploads, stock toggle, reorder
+
+│   │   ├── tables/                      # Table CRUD & QR ordering link generator
+
+│   │   ├── orders/                      # Customer/cashier orders, live tracking, kitchen flow, receipts
+
+│   │   ├── payments/                    # Payment confirmation, unpaid queue, payment history
+
+│   │   ├── expenses/                    # Operational expense CRUD
+
+│   │   ├── reports/                     # Dashboard KPIs & daily/monthly surplus reports
+
 │   │   └── prisma/                      # PrismaService & PrismaModule
-│   ├── .env.example                     # Template env backend lokal
+
+│   ├── .env.example                     # Local backend env template
+
 │   ├── Dockerfile
+
 │   └── package.json
+
 │
+
 ├── customer-web/                        # Customer Ordering Website (React + Vite + Tailwind)
+
 │   ├── public/logo-aroma.png
+
 │   ├── src/
+
 │   │   ├── components/                  # Header, HeroSection, CategoryBar, ProductCard,
+
 │   │   │                                # ProductDetailModal, CartDrawer, OrderTrackingModal
-│   │   ├── utils/format.ts              # Format Rupiah & tanggal Indonesia
-│   │   ├── api.ts                       # REST API client & resolver getImageUrl()
+
+│   │   ├── utils/format.ts              # IDR currency & Indonesian date formatting
+
+│   │   ├── api.ts                       # REST API client & getImageUrl() resolver
+
 │   │   ├── types.ts                     # TypeScript interfaces
-│   │   ├── App.tsx                      # Halaman pemesanan utama
-│   │   └── index.css                    # Design tokens & animasi halus
-│   ├── .env.example                     # Template VITE_API_BASE_URL lokal
+
+│   │   ├── App.tsx                      # Main ordering interface
+
+│   │   └── index.css                    # Design tokens & transitions
+
+│   ├── .env.example                     # Local VITE_API_BASE_URL template
+
 │   ├── Dockerfile
+
 │   ├── tailwind.config.js
+
 │   └── package.json
+
 │
+
 ├── docs/
-│   ├── ARCHITECTURE.md                  # Arsitektur sistem & ERD database
-│   └── INSTALLATION.md                  # Panduan instalasi lokal (Docker, manual, Android Studio)
-├── .env.example                         # Contoh konfigurasi environment lokal
-├── docker-compose.yml                   # Orkestrasi PostgreSQL, Backend, dan Customer Web
-├── PROJECT.md                           # Ringkasan proyek & tech stack
-├── FEATURES.md                          # Spesifikasi fitur aktual & aturan bisnis
-├── DESIGN.md                            # Panduan Design System Aroma POS
-└── README.md                            # Dokumentasi utama repository
+
+│   ├── ARCHITECTURE.md                  # System architecture & database ERD
+
+│   └── INSTALLATION.md                  # Local setup guide (Docker, manual, Android Studio)
+
+├── .env.example                         # Local full-stack environment template
+
+├── docker-compose.yml                   # PostgreSQL, Backend, and Customer Web orchestration
+
+├── PROJECT.md                           # Project goals & tech stack summary
+
+├── FEATURES.md                          # Implemented feature specification & business rules
+
+├── DESIGN.md                            # Aroma POS Design System guide
+
+├── LICENSE                              # MIT License
+
+└── README.md                            # Main repository documentation
+
 ```
+
+
 
 ---
 
-## 6. Menjalankan Proyek Secara Lokal
 
-### Opsi A: Docker Compose (Disarankan untuk Stack Penuh)
+
+## 6. Running Locally
+
+
+
+### Option A: Docker Compose (Recommended for Full Stack)
+
+
 
 ```bash
-# 1. Clone repository
+
+# 1. Clone the repository
+
 git clone https://github.com/aldxynnn/kuliner-msme.git
+
 cd kuliner-msme
 
-# 2. Salin konfigurasi environment
+
+
+# 2. Copy environment configuration
+
 cp .env.example .env
 
-# 3. Build dan jalankan PostgreSQL, Backend, serta Customer Web
+
+
+# 3. Build and start PostgreSQL, Backend, and Customer Web
+
 docker compose up --build -d
 
-# 4. Jalankan seed data awal (idempotent)
+
+
+# 4. Seed initial data (idempotent)
+
 docker compose exec backend npm run prisma:seed
+
 ```
 
-Akses layanan lokal:
-- **Customer Web:** `http://localhost:5173` (uji QR meja: `http://localhost:5173/?table=Meja%2001`)
+
+
+Local service endpoints:
+
+- **Customer Web:** `http://localhost:5173` (test table QR: `http://localhost:5173/?table=Meja%2001`)
+
 - **Backend API:** `http://localhost:3000/api/products`
 
-### Opsi B: Menjalankan Customer Web & Backend Tanpa Docker
+
+
+### Option B: Run Backend & Customer Web Without Docker
+
+
 
 ```bash
-# 1. Backend (pastikan PostgreSQL berjalan & salin template .env)
-cd backend
-cp .env.example .env    # sesuaikan DATABASE_URL / DIRECT_URL jika perlu
-npm install
-npx prisma generate
-npx prisma migrate deploy
-npx prisma db seed      # memuat .env otomatis & mengisi data awal secara idempotent
-npm run build
-npm run start:dev       # atau: node dist/src/main.js
 
-# 2. Customer Web (terminal terpisah)
-cd customer-web
-cp .env.example .env    # VITE_API_BASE_URL=http://localhost:3000/api
+# 1. Backend (ensure PostgreSQL is running & copy .env template)
+
+cd backend
+
+cp .env.example .env    # adjust DATABASE_URL / DIRECT_URL if needed
+
 npm install
-npm run dev             # akses di http://localhost:5173
+
+npx prisma generate
+
+npx prisma migrate deploy
+
+npx prisma db seed      # automatically loads .env & seeds idempotently
+
+npm run build
+
+npm run start:dev       # or: node dist/src/main.js
+
+
+
+# 2. Customer Web (separate terminal)
+
+cd customer-web
+
+cp .env.example .env    # VITE_API_BASE_URL=http://localhost:3000/api
+
+npm install
+
+npm run dev             # available at http://localhost:5173
+
 ```
 
-### Menjalankan Admin Android (`admin-android`)
-1. Salin `admin-android/local.properties.example` menjadi `admin-android/local.properties` lalu isi `sdk.dir` (atau biarkan Android Studio membuatnya otomatis saat membuka folder `admin-android/`).
-2. `BuildConfig.API_BASE_URL` di `admin-android/app/build.gradle.kts` secara otomatis dikonfigurasi per build type:
-   - **Debug (default Emulator ke backend lokal):** `http://10.0.2.2:3000/api/`
-   - **Override lokal (opsional di `admin-android/local.properties`):** tambahkan `aroma.apiBaseUrl=http://<IP-LOKAL-KOMPUTER>:3000/api/` untuk perangkat fisik pada Wi-Fi yang sama
-   - **Release:** `https://aroma-backend-15717.containers.snapdeploy.app/api/`
-3. Jalankan aplikasi ke Emulator/HP atau build APK debug, lalu login dengan akun seed awal:
-   - Admin: `admin@kuliner.com` / `admin123`
-   - Kasir: `kasir@kuliner.com` / `kasir123`
 
-Panduan instalasi lengkap, perintah menghentikan layanan, akses Prisma Studio, dan troubleshooting tersedia di [docs/INSTALLATION.md](docs/INSTALLATION.md).
+
+### Running Admin Android (`admin-android`)
+
+1. Copy `admin-android/local.properties.example` to `admin-android/local.properties` and set `sdk.dir` (or let Android Studio generate it automatically when opening `admin-android/`).
+
+2. `BuildConfig.API_BASE_URL` in `admin-android/app/build.gradle.kts` is configured per build type:
+
+   - **Debug (default Emulator to local backend):** `http://10.0.2.2:3000/api/`
+
+   - **Local override (optional in `admin-android/local.properties`):** add `aroma.apiBaseUrl=http://<LOCAL-PC-IP>:3000/api/` for physical devices on the same Wi-Fi
+
+   - **Release:** `https://kuliner-msme-production.up.railway.app/api/`
+
+3. Run the app on an Emulator/physical device and sign in with the seeded development accounts:
+
+   - Admin: `admin@kuliner.com` / `admin123`
+
+   - Cashier: `kasir@kuliner.com` / `kasir123`
+
+
+
+Full installation steps, Prisma Studio usage, and troubleshooting are documented in [docs/INSTALLATION.md](https://www.google.com/search?q=docs/INSTALLATION.md).
+
+
 
 ---
 
-## 7. Konfigurasi Environment
 
-File `.env.example` menyediakan variabel dasar pengembangan lokal:
+
+## 7. Environment Configuration
+
+
+
+`.env.example` provides the baseline local development variables:
+
+
 
 ```env
+
 # Database Configuration (Docker Compose / PostgreSQL)
+
 POSTGRES_USER=kuliner_user
+
 POSTGRES_PASSWORD=kuliner_pass
+
 POSTGRES_DB=kuliner_db
+
 POSTGRES_PORT=5433
+
 DATABASE_URL="postgresql://kuliner_user:kuliner_pass@localhost:5433/kuliner_db?schema=public"
+
 DIRECT_URL="postgresql://kuliner_user:kuliner_pass@localhost:5433/kuliner_db?schema=public"
 
+
+
 # Backend Configuration
+
 PORT=3000
+
 JWT_SECRET=kuliner_msme_jwt_secret_dev_key_2025
+
 FRONTEND_URL=http://localhost:5173
 
+
+
 # Frontend Configuration (Build-time Vite API URL)
+
 VITE_API_BASE_URL=http://localhost:3000/api
+
 ```
 
-Untuk lingkungan produksi dengan upload gambar cloud, tambahkan variabel opsional berikut pada environment backend (jangan pernah commit kredensial asli ke Git):
+
+
+For production cloud image uploads, add the optional Cloudinary credentials to the backend environment (never commit real secrets to Git):
+
+
 
 ```env
-CLOUDINARY_CLOUD_NAME=<nama_cloud>
+
+CLOUDINARY_CLOUD_NAME=<cloud_name>
+
 CLOUDINARY_API_KEY=<api_key>
+
 CLOUDINARY_API_SECRET=<api_secret>
+
 ```
 
+
+
 ---
 
-## 8. Ringkasan Endpoint API (`/api`)
 
-| Modul | Method & Path | Autentikasi | Deskripsi |
+
+## 8. API Endpoint Summary (`/api`)
+
+
+
+| Module | Methods & Paths | Auth | Description |
+
 | :--- | :--- | :--- | :--- |
-| **Auth** | `POST /api/auth/login`, `GET /api/auth/me` | Publik / JWT | Login kasir/admin & profil pengguna aktif |
-| **Categories** | `GET /api/categories`, `GET /api/categories/:id`, `POST /api/categories`, `PUT /api/categories/:id`, `DELETE /api/categories/:id` | GET Publik, Mutasi JWT | Pengelolaan kategori menu |
-| **Products** | `GET /api/products`, `GET /api/products/:id`, `POST /api/products`, `PUT /api/products/:id`, `PATCH /api/products/:id/availability`, `PATCH /api/products/reorder`, `POST /api/products/upload`, `DELETE /api/products/:id` | GET Publik, Mutasi JWT | Pengelolaan katalog menu, foto, stok, dan urutan |
-| **Tables** | `GET /api/tables`, `GET /api/tables/by-number/:tableNumber`, `GET /api/tables/:id`, `POST /api/tables`, `PUT /api/tables/:id`, `DELETE /api/tables/:id` | GET Publik, Mutasi JWT | Pengelolaan meja & URL QR pemesanan |
-| **Orders** | `POST /api/orders`, `POST /api/orders/cashier`, `GET /api/orders`, `GET /api/orders/track/:orderNumber`, `GET /api/orders/:id`, `GET /api/orders/:id/receipt`, `PATCH /api/orders/:id/status`, `POST /api/orders/:id/cancel` | Pelanggan Publik, Kasir/Admin JWT | Pemesanan, tracking live, proses dapur, pembatalan, dan data struk |
-| **Payments** | `POST /api/payments/confirm`, `GET /api/payments/unpaid`, `GET /api/payments/history` | JWT | Konfirmasi pembayaran lunas & riwayat pembayaran |
-| **Expenses** | `GET /api/expenses`, `GET /api/expenses/:id`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` | JWT | Pencatatan dan pengelolaan biaya operasional |
-| **Reports** | `GET /api/reports/dashboard`, `GET /api/reports/financial?period=daily\|monthly` | JWT | Ringkasan dashboard & laporan surplus operasional |
+
+| **Auth** | `POST /api/auth/login`, `GET /api/auth/me` | Public / JWT | Cashier/admin login & active user profile |
+
+| **Categories** | `GET /api/categories`, `GET /api/categories/:id`, `POST /api/categories`, `PUT /api/categories/:id`, `DELETE /api/categories/:id` | Public GET, JWT Mutations | Menu category management |
+
+| **Products** | `GET /api/products`, `GET /api/products/:id`, `POST /api/products`, `PUT /api/products/:id`, `PATCH /api/products/:id/availability`, `PATCH /api/products/reorder`, `POST /api/products/upload`, `DELETE /api/products/:id` | Public GET, JWT Mutations | Menu catalog, photo upload, stock toggle, and custom ordering |
+
+| **Tables** | `GET /api/tables`, `GET /api/tables/by-number/:tableNumber`, `GET /api/tables/:id`, `POST /api/tables`, `PUT /api/tables/:id`, `DELETE /api/tables/:id` | Public GET, JWT Mutations | Dining table & QR ordering URL management |
+
+| **Orders** | `POST /api/orders`, `POST /api/orders/cashier`, `GET /api/orders`, `GET /api/orders/track/:orderNumber`, `GET /api/orders/:id`, `GET /api/orders/:id/receipt`, `PATCH /api/orders/:id/status`, `POST /api/orders/:id/cancel` | Public Customer, JWT Cashier/Admin | Ordering, live tracking, kitchen transitions, cancellations, and receipts |
+
+| **Payments** | `POST /api/payments/confirm`, `GET /api/payments/unpaid`, `GET /api/payments/history` | JWT | Payment confirmation & paid transaction history |
+
+| **Expenses** | `GET /api/expenses`, `GET /api/expenses/:id`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` | JWT | Operational expense tracking |
+
+| **Reports** | `GET /api/reports/dashboard`, `GET /api/reports/financial?period=daily\|monthly` | JWT | Dashboard KPIs & daily/monthly operational surplus reports |
+
+
 
 ---
 
-## 9. Deployment Produksi
 
-| Komponen | Platform | Endpoint / URL |
+
+## 9. Production Deployment
+
+
+
+| Component | Platform | Endpoint / URL |
+
 | :--- | :--- | :--- |
+
 | **Customer Web** | Vercel | `https://aroma-ayam-goreng-lengkuas.vercel.app` |
-| **Backend REST API** | SnapDeploy Container | `https://aroma-backend-15717.containers.snapdeploy.app/api` |
+
+| **Backend REST API** | Railway | `https://kuliner-msme-production.up.railway.app/api` |
+
 | **Database** | Neon PostgreSQL | Serverless PostgreSQL (Pooled + Direct URL) |
-| **Media Storage** | Cloudinary CDN | Penyimpanan foto produk produksi |
+
+| **Media Storage** | Cloudinary CDN | Production menu image storage |
+
+
 
 ---
 
-## 10. Dokumentasi Terkait
 
-- [PROJECT.md](PROJECT.md) — Tujuan proyek, stack teknologi aktual, dan ruang lingkup.
-- [FEATURES.md](FEATURES.md) — Daftar fitur terimplementasi & aturan bisnis.
-- [DESIGN.md](DESIGN.md) — Sistem desain visual Aroma POS untuk Web & Android.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Diagram arsitektur, alur data, dan ERD database.
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Panduan setup lokal, database, dan Android Studio.
+
+## 10. Related Documentation
+
+
+
+- [PROJECT.md](PROJECT.md) — Project goals, actual tech stack, and scope.
+
+- [FEATURES.md](FEATURES.md) — Implemented feature specification & business rules.
+
+- [DESIGN.md](DESIGN.md) — Aroma POS visual design system for Web & Android.
+
+- [docs/ARCHITECTURE.md](https://www.google.com/search?q=docs/ARCHITECTURE.md) — Architecture diagrams, data flows, and database ERD.
+
+- [docs/INSTALLATION.md](https://www.google.com/search?q=docs/INSTALLATION.md) — Local setup guide for Docker, database, and Android Studio.

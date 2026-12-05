@@ -1,6 +1,6 @@
 # AROMA POS — Culinary MSME Self-Ordering & Cashier Operations Platform
 
-[CI](https://www.google.com/search?q=https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml)
+[![CI](https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml)
 
 [![NestJS](https://img.shields.io/badge/Backend-NestJS_v10-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
 [![React](https://img.shields.io/badge/Customer_Web-React_v18-61DAFB?logo=react&logoColor=black)](https://react.dev)

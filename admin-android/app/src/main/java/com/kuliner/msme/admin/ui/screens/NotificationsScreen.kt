@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.NotificationsNone
@@ -20,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,8 +26,8 @@ import androidx.compose.ui.unit.sp
 import com.kuliner.msme.admin.notification.AppNotification
 import com.kuliner.msme.admin.notification.NotificationCenter
 import com.kuliner.msme.admin.notification.NotificationType
-import com.kuliner.msme.admin.ui.components.AromaCard
 import com.kuliner.msme.admin.ui.components.AromaEmptyState
+import com.kuliner.msme.admin.ui.components.AromaTicketCard
 import com.kuliner.msme.admin.ui.theme.*
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -68,31 +66,30 @@ fun NotificationsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = 18.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = if (notifications.isEmpty()) {
-                        "Tidak ada notifikasi aktif"
+                        "Belum ada pemberitahuan"
                     } else {
-                        "${notifications.size} notifikasi operasional"
+                        "${notifications.size} pemberitahuan dapur"
                     },
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AromaCharcoal
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Arang900
                 )
                 Text(
                     text = lastUpdatedAt?.let { "Diperbarui ${formatClock(it)}" }
                         ?: "Memuat notifikasi...",
-                    fontFamily = FontFamily.Monospace,
+                    fontFamily = IbmPlexMonoFontFamily,
                     fontSize = 11.sp,
-                    color = AromaTextMuted
+                    color = Arang500
                 )
             }
 
@@ -105,30 +102,30 @@ fun NotificationsScreen(
                         "Tandai dibaca",
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
-                        color = AromaTerracotta
+                        color = Sambal600
                     )
                 }
             }
 
             Surface(
                 onClick = { refresh() },
-                modifier = Modifier.size(40.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = AromaSurface,
-                border = BorderStroke(1.dp, AromaBorder)
+                modifier = Modifier.size(42.dp),
+                shape = CircleShape,
+                color = PlateWhite,
+                border = BorderStroke(1.dp, Nasi200)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     if (isRefreshing) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
                             strokeWidth = 2.dp,
-                            color = AromaCharcoal
+                            color = Sambal600
                         )
                     } else {
                         Icon(
                             Icons.Default.Refresh,
-                            contentDescription = "Muat ulang notifikasi",
-                            tint = AromaCharcoal,
+                            contentDescription = "Muat ulang",
+                            tint = Arang900,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -140,12 +137,12 @@ fun NotificationsScreen(
             AromaEmptyState(
                 icon = Icons.Default.NotificationsNone,
                 title = "Belum ada notifikasi",
-                subtitle = "Notifikasi muncul saat ada pesanan baru, pembayaran menunggu verifikasi, atau pesanan siap disajikan."
+                subtitle = "Notifikasi muncul saat ada pesanan masuk, pembayaran menunggu verifikasi, atau sajian siap antar."
             )
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(notifications, key = { it.id }) { item ->
@@ -157,7 +154,7 @@ fun NotificationsScreen(
                         }
                     )
                 }
-                item { Spacer(modifier = Modifier.height(14.dp)) }
+                item { Spacer(Modifier.height(14.dp)) }
             }
         }
     }
@@ -170,90 +167,74 @@ private fun NotificationCard(
 ) {
     val style = notificationStyle(notification.type)
 
-    AromaCard(
-        onClick = onClick,
+    AromaTicketCard(
         modifier = Modifier.fillMaxWidth(),
-        borderColor = if (!notification.isRead) AromaTerracottaBorder else AromaBorder,
-        cornerRadius = 12.dp
+        spineColor = style.spine,
+        onClick = onClick,
+        borderColor = if (!notification.isRead) Sambal200 else Nasi200
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(IntrinsicSize.Min)
+                .padding(14.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            if (!notification.isRead) {
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .fillMaxHeight()
-                        .background(AromaTerracotta)
-                )
+            Surface(
+                modifier = Modifier.size(38.dp),
+                shape = CircleShape,
+                color = style.background
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = style.icon,
+                        contentDescription = null,
+                        tint = style.tint,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
 
-            Row(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(14.dp),
-                verticalAlignment = Alignment.Top
-            ) {
-                Surface(
-                    modifier = Modifier.size(38.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = style.background
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = style.icon,
-                            contentDescription = null,
-                            tint = style.tint,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
+            Spacer(Modifier.width(12.dp))
 
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = notification.title,
-                            modifier = Modifier.weight(1f),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AromaCharcoal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        if (!notification.isRead) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(AromaTerracotta, CircleShape)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(3.dp))
-
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = notification.message,
-                        fontSize = 12.sp,
-                        color = AromaTextSecondary,
-                        maxLines = 2,
+                        text = notification.title,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Arang900,
+                        maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    Text(
-                        text = formatNotificationTime(notification.createdAt),
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = style.tint
-                    )
+                    if (!notification.isRead) {
+                        Spacer(Modifier.width(6.dp))
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(Sambal600, CircleShape)
+                        )
+                    }
                 }
+
+                Spacer(Modifier.height(3.dp))
+
+                Text(
+                    text = notification.message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Arang700,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Spacer(Modifier.height(6.dp))
+
+                Text(
+                    text = formatNotificationTime(notification.createdAt),
+                    fontFamily = IbmPlexMonoFontFamily,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = style.tint
+                )
             }
         }
     }
@@ -262,24 +243,28 @@ private fun NotificationCard(
 private data class NotificationStyle(
     val icon: ImageVector,
     val background: Color,
-    val tint: Color
+    val tint: Color,
+    val spine: Color
 )
 
 private fun notificationStyle(type: NotificationType): NotificationStyle = when (type) {
     NotificationType.PAYMENT -> NotificationStyle(
         icon = Icons.Default.Payments,
-        background = AromaTerracottaSoft,
-        tint = AromaTerracotta
+        background = Kremes100,
+        tint = Kremes700,
+        spine = Kremes400
     )
     NotificationType.NEW_ORDER -> NotificationStyle(
         icon = Icons.AutoMirrored.Filled.ReceiptLong,
-        background = AromaSuccessSoft,
-        tint = AromaSuccess
+        background = Blirik100,
+        tint = Blirik600,
+        spine = Blirik600
     )
     NotificationType.READY_TO_SERVE -> NotificationStyle(
         icon = Icons.Default.Restaurant,
-        background = AromaWarningSoft,
-        tint = AromaWarning
+        background = Daun100,
+        tint = Daun700,
+        spine = Daun600
     )
 }
 
@@ -294,7 +279,6 @@ private fun parseIsoDate(raw: String): Date? {
             format.timeZone = TimeZone.getTimeZone("UTC")
             return format.parse(raw)
         } catch (_: Exception) {
-            // Coba pola berikutnya.
         }
     }
     return null

@@ -1,5 +1,6 @@
 package com.kuliner.msme.admin.ui.screens
 
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -7,28 +8,37 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.QrCode
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Print
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.outlined.QrCode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import coil.compose.AsyncImage
 import com.kuliner.msme.admin.data.api.RetrofitClient
 import com.kuliner.msme.admin.data.model.CreateTableRequest
 import com.kuliner.msme.admin.data.model.Table
 import com.kuliner.msme.admin.data.model.formatTableQrUrl
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
+import com.kuliner.msme.admin.ui.util.TableQrPrinter
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,6 +47,7 @@ fun TablesScreen() {
     val scope = rememberCoroutineScope()
 
     var tables by remember { mutableStateOf<List<Table>>(emptyList()) }
+    var occupiedTableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var isLoading by remember { mutableStateOf(true) }
     var isDialogVisible by remember { mutableStateOf(false) }
     var selectedQrTable by remember { mutableStateOf<Table?>(null) }
@@ -50,17 +61,27 @@ fun TablesScreen() {
                 if (res.isSuccessful && res.body() != null) {
                     tables = res.body()!!
                 }
-            } catch (e: Exception) {
-                // Ignore
+                val ordersRes = api.getOrders()
+                if (ordersRes.isSuccessful && ordersRes.body() != null) {
+                    val activeStatuses = setOf(
+                        "MENUNGGU_PEMBAYARAN",
+                        "MENUNGGU_DIPROSES",
+                        "DIPROSES",
+                        "SIAP_DISAJIKAN"
+                    )
+                    occupiedTableIds = ordersRes.body()!!
+                        .filter { it.orderType == "DINE_IN" && it.orderStatus in activeStatuses }
+                        .mapNotNull { it.tableId ?: it.table?.id }
+                        .toSet()
+                }
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        loadData()
-    }
+    LaunchedEffect(Unit) { loadData() }
 
     fun handleDelete(id: String) {
         scope.launch {
@@ -68,7 +89,7 @@ fun TablesScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.deleteTable(id)
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Meja berhasil dihapus", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Meja dihapus", Toast.LENGTH_SHORT).show()
                     loadData()
                 } else {
                     Toast.makeText(context, "Gagal menghapus meja", Toast.LENGTH_SHORT).show()
@@ -82,7 +103,7 @@ fun TablesScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
         Column(
             modifier = Modifier
@@ -93,25 +114,32 @@ fun TablesScreen() {
                 AromaLoadingState(message = "Memuat daftar meja...")
             } else if (tables.isEmpty()) {
                 AromaEmptyState(
-                    icon = Icons.Default.QrCode,
-                    title = "Belum ada meja terdaftar",
-                    subtitle = "Tambahkan meja untuk membuat tautan QR pemesanan mandiri pelanggan."
+                    icon = Icons.Outlined.QrCode,
+                    title = "Belum ada meja",
+                    subtitle = "Tambahkan nomor meja untuk membuat kode QR pesan mandiri pelanggan."
                 )
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Adaptive(minSize = 160.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    items(tables) { table ->
-                        AromaCard(
+                    items(tables, key = { it.id }) { table ->
+                        val isOccupied = table.id in occupiedTableIds
+                        AromaTicketCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 12.dp
+                            spineColor = when {
+                                isOccupied -> Sambal600
+                                table.isAvailable -> Daun600
+                                else -> Arang400
+                            }
                         ) {
                             Column(
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Row(
@@ -127,43 +155,50 @@ fun TablesScreen() {
                                             modifier = Modifier
                                                 .size(7.dp)
                                                 .background(
-                                                    if (table.isAvailable) AromaSuccess else AromaTextMuted,
+                                                    when {
+                                                        isOccupied -> Sambal600
+                                                        table.isAvailable -> Daun600
+                                                        else -> Arang400
+                                                    },
                                                     CircleShape
                                                 )
                                         )
                                         Text(
-                                            text = if (table.isAvailable) "AKTIF" else "NONAKTIF",
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
+                                            text = when {
+                                                isOccupied -> "TERISI"
+                                                table.isAvailable -> "KOSONG"
+                                                else -> "NONAKTIF"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (table.isAvailable) AromaSuccess else AromaTextMuted
+                                            color = when {
+                                                isOccupied -> Sambal600
+                                                table.isAvailable -> Daun600
+                                                else -> Arang500
+                                            }
                                         )
                                     }
 
                                     Icon(
-                                        Icons.Default.QrCode,
+                                        Icons.Outlined.QrCode,
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
-                                        tint = AromaCharcoal
+                                        tint = Arang500
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(Modifier.height(14.dp))
 
                                 Text(
-                                    text = table.tableNumber,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 18.sp,
-                                    color = AromaCharcoal,
+                                    text = formatTableDisplay(table.tableNumber),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = Arang900,
                                     textAlign = TextAlign.Center
                                 )
 
-                                Spacer(modifier = Modifier.height(12.dp))
-
+                                Spacer(Modifier.height(14.dp))
                                 AromaDashedDivider()
-
-                                Spacer(modifier = Modifier.height(10.dp))
+                                Spacer(Modifier.height(12.dp))
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -174,12 +209,12 @@ fun TablesScreen() {
                                         onClick = { selectedQrTable = table },
                                         modifier = Modifier
                                             .weight(1f)
-                                            .height(36.dp),
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, AromaTerracottaBorder),
+                                            .height(38.dp),
+                                        shape = AromaShapes.Pill,
+                                        border = BorderStroke(1.dp, Nasi200),
                                         colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = AromaTerracottaSoft,
-                                            contentColor = AromaTerracotta
+                                            containerColor = Nasi50,
+                                            contentColor = Arang900
                                         ),
                                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
                                     ) {
@@ -188,16 +223,16 @@ fun TablesScreen() {
 
                                     Surface(
                                         onClick = { handleDelete(table.id) },
-                                        modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AromaErrorSoft,
-                                        border = BorderStroke(1.dp, AromaErrorBorder)
+                                        modifier = Modifier.size(38.dp),
+                                        shape = CircleShape,
+                                        color = Cabai100,
+                                        border = BorderStroke(1.dp, Cabai200)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
-                                                Icons.Default.Delete,
+                                                Icons.Default.DeleteOutline,
                                                 contentDescription = "Hapus",
-                                                tint = AromaError,
+                                                tint = Cabai800,
                                                 modifier = Modifier.size(16.dp)
                                             )
                                         }
@@ -210,24 +245,20 @@ fun TablesScreen() {
             }
         }
 
-        // Bottom Primary Button
         Button(
             onClick = { isDialogVisible = true },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AromaTerracotta,
-                contentColor = AromaSurface
-            ),
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .height(AromaDimens.PrimaryCtaHeight),
+            shape = AromaShapes.Pill,
+            colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Tambah Meja Baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("Tambah meja baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 
@@ -236,23 +267,23 @@ fun TablesScreen() {
 
         AlertDialog(
             onDismissRequest = { isDialogVisible = false },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(18.dp),
+            containerColor = PlateWhite,
+            shape = AromaShapes.Panel,
             title = {
                 Text(
-                    text = "Tambah Meja Baru",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AromaCharcoal
+                    text = "Tambah meja baru",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Arang900
                 )
             },
             text = {
                 OutlinedTextField(
                     value = tableNum,
                     onValueChange = { tableNum = it },
-                    label = { Text("Nomor / Nama Meja") },
+                    label = { Text("Nomor / nama meja") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = AromaShapes.Ticket,
                     colors = aromaTextFieldColors()
                 )
             },
@@ -264,7 +295,7 @@ fun TablesScreen() {
                                 val api = RetrofitClient.getApiService(context)
                                 val res = api.createTable(CreateTableRequest(tableNum.trim()))
                                 if (res.isSuccessful) {
-                                    Toast.makeText(context, "Meja berhasil ditambahkan", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Meja ditambahkan", Toast.LENGTH_SHORT).show()
                                     isDialogVisible = false
                                     loadData()
                                 } else {
@@ -273,99 +304,293 @@ fun TablesScreen() {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite)
                 ) {
                     Text("Simpan", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { isDialogVisible = false }) {
-                    Text("Batal", fontWeight = FontWeight.Bold, color = AromaTextSecondary)
+                    Text("Batal", fontWeight = FontWeight.Bold, color = Arang700)
                 }
             }
         )
     }
 
     if (selectedQrTable != null) {
-        val formattedQrUrl = formatTableQrUrl(selectedQrTable!!.qrCode, selectedQrTable!!.tableNumber)
+        val table = selectedQrTable!!
+        val tableLabel = formatTableDisplay(table.tableNumber)
+        val formattedQrUrl = formatTableQrUrl(table.qrCode, table.tableNumber)
+        val qrImageUrl = "https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=1&ecc=M&data=${Uri.encode(formattedQrUrl)}"
+        var isPrinting by remember(table.id) { mutableStateOf(false) }
+        var isSaving by remember(table.id) { mutableStateOf(false) }
 
-        AlertDialog(
-            onDismissRequest = { selectedQrTable = null },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(18.dp),
-            title = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+        fun runPrintQr() {
+            if (isPrinting) return
+            isPrinting = true
+            scope.launch {
+                try {
+                    val qrBitmap = TableQrPrinter.fetchQrBitmap(context, formattedQrUrl)
+                    if (qrBitmap == null) {
+                        Toast.makeText(
+                            context,
+                            "Gagal memuat gambar QR. Periksa koneksi internet.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val started = TableQrPrinter.printTableQr(
+                            context = context,
+                            tableLabel = tableLabel,
+                            qrUrl = formattedQrUrl,
+                            qrBitmap = qrBitmap
+                        )
+                        if (!started) {
+                            Toast.makeText(
+                                context,
+                                "Layanan cetak tidak tersedia pada perangkat ini",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Gagal mencetak QR: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                } finally {
+                    isPrinting = false
+                }
+            }
+        }
+
+        fun runSaveOrShare(shareAfterSave: Boolean) {
+            if (isSaving) return
+            isSaving = true
+            scope.launch {
+                try {
+                    val qrBitmap = TableQrPrinter.fetchQrBitmap(context, formattedQrUrl)
+                    if (qrBitmap == null) {
+                        Toast.makeText(
+                            context,
+                            "Gagal memuat gambar QR. Periksa koneksi internet.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        val savedUri = TableQrPrinter.saveTableQrImage(
+                            context = context,
+                            tableLabel = tableLabel,
+                            qrUrl = formattedQrUrl,
+                            qrBitmap = qrBitmap
+                        )
+                        if (shareAfterSave) {
+                            TableQrPrinter.shareTableQr(context, tableLabel, formattedQrUrl, savedUri)
+                        } else if (savedUri != null) {
+                            Toast.makeText(
+                                context,
+                                "Kartu QR $tableLabel disimpan ke Galeri (Pictures/Aroma POS)",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        } else {
+                            Toast.makeText(context, "Gagal menyimpan gambar QR", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Gagal memproses QR: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
+                } finally {
+                    isSaving = false
+                }
+            }
+        }
+
+        Dialog(onDismissRequest = { selectedQrTable = null }) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = AromaShapes.Panel,
+                color = PlateWhite,
+                border = BorderStroke(1.dp, Nasi200)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Surface(
-                        modifier = Modifier.size(38.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = AromaTerracottaSoft,
-                        border = BorderStroke(1.dp, AromaTerracottaBorder)
+                    // Header row
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.QrCode,
-                                contentDescription = null,
-                                tint = AromaTerracotta,
-                                modifier = Modifier.size(18.dp)
+                        Text(
+                            text = "KARTU QR MEJA",
+                            style = AromaType.overline,
+                            color = Sambal600
+                        )
+                        Surface(
+                            onClick = { selectedQrTable = null },
+                            modifier = Modifier.size(34.dp),
+                            shape = CircleShape,
+                            color = Nasi50,
+                            border = BorderStroke(1.dp, Nasi200)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = "Tutup",
+                                    tint = Arang900,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // Branded Table-Tent Preview Card
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AromaShapes.Panel,
+                        color = Nasi50,
+                        border = BorderStroke(1.dp, Nasi200)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 18.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            AromaBrandLockup(
+                                variant = BrandVariant.LIGHT,
+                                markSize = 30.dp,
+                                showSubtitle = true
+                            )
+
+                            Surface(
+                                shape = AromaShapes.Pill,
+                                color = Sambal600
+                            ) {
+                                Text(
+                                    text = tableLabel,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = PlateWhite,
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)
+                                )
+                            }
+
+                            Surface(
+                                modifier = Modifier.size(188.dp),
+                                shape = AromaShapes.Panel,
+                                color = PlateWhite,
+                                border = BorderStroke(1.dp, Nasi200)
+                            ) {
+                                AsyncImage(
+                                    model = qrImageUrl,
+                                    contentDescription = "Kode QR $tableLabel",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(12.dp)
+                                )
+                            }
+
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = "Pindai untuk Pesan",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Arang900
+                                )
+                                Text(
+                                    text = "Arahkan kamera HP untuk melihat menu & pesan langsung dari meja.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Arang500,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+
+                            Text(
+                                text = formattedQrUrl.removePrefix("https://"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Kremes700,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center
                             )
                         }
                     }
-                    Column {
-                        Text(
-                            text = "TAUTAN QR PEMESANAN",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AromaTerracotta
-                        )
-                        Text(
-                            text = selectedQrTable!!.tableNumber,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AromaCharcoal
-                        )
-                    }
-                }
-            },
-            text = {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Tautan QR Code pemesanan pelanggan untuk meja ini:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AromaTextSecondary
-                    )
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        color = AromaCreamSoft,
-                        border = BorderStroke(1.dp, AromaBorder)
+
+                    // Action Buttons: Primary Cetak QR + Simpan & Bagikan
+                    Button(
+                        onClick = { runPrintQr() },
+                        enabled = !isPrinting && !isSaving,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = AromaShapes.Pill,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Sambal600,
+                            contentColor = PlateWhite
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
-                        Text(
-                            text = formattedQrUrl,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = AromaTerracotta,
-                            modifier = Modifier.padding(12.dp)
-                        )
+                        if (isPrinting) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                color = PlateWhite,
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(Icons.Default.Print, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Cetak QR", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
                     }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { selectedQrTable = null },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
-                ) {
-                    Text("Tutup", fontWeight = FontWeight.Bold)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { runSaveOrShare(shareAfterSave = false) },
+                            enabled = !isPrinting && !isSaving,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            shape = AromaShapes.Pill,
+                            border = BorderStroke(1.dp, Nasi300),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PlateWhite,
+                                contentColor = Arang900
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Simpan", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        }
+
+                        OutlinedButton(
+                            onClick = { runSaveOrShare(shareAfterSave = true) },
+                            enabled = !isPrinting && !isSaving,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(44.dp),
+                            shape = AromaShapes.Pill,
+                            border = BorderStroke(1.dp, Nasi300),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = PlateWhite,
+                                contentColor = Arang900
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                        ) {
+                            Icon(Icons.Default.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Bagikan", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                        }
+                    }
                 }
             }
-        )
+        }
     }
 }

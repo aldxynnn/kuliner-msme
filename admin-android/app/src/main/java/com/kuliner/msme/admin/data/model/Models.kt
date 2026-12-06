@@ -224,16 +224,9 @@ fun getProductImageUrl(imagePath: String?): String? {
 
 fun formatTableQrUrl(rawQrCode: String?, tableNumber: String): String {
     val prodBase = "https://aroma-ayam-goreng-lengkuas.vercel.app/"
-    val param = tableNumber.trim().replace(" ", "+")
-    if (rawQrCode.isNullOrBlank()) {
-        return "$prodBase?table=$param"
+    if (!rawQrCode.isNullOrBlank() && rawQrCode.startsWith(prodBase)) {
+        return rawQrCode
     }
-    if (rawQrCode.contains("localhost") || rawQrCode.startsWith("http://")) {
-        val paramIndex = rawQrCode.indexOf("?table=")
-        if (paramIndex != -1) {
-            val query = rawQrCode.substring(paramIndex)
-            return "$prodBase$query"
-        }
-    }
-    return if (rawQrCode.startsWith("https://")) rawQrCode else "$prodBase?table=$param"
+    val encoded = java.net.URLEncoder.encode(tableNumber.trim(), "UTF-8")
+    return "${prodBase}?table=$encoded"
 }

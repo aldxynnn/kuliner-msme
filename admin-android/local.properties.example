@@ -7,6 +7,6 @@ sdk.dir=C\:\\Users\\YOUR_USERNAME\\AppData\\Local\\Android\\Sdk
 
 # Opsional: Override Base URL API khusus untuk pengujian lokal (build debug).
 # Secara default, build debug & release sudah mengarah ke backend produksi:
-# https://aroma-backend-15717.containers.snapdeploy.app/api/
+# https://kuliner-msme-production.up.railway.app/api/
 # Untuk backend lokal di Android Emulator, aktifkan baris di bawah:
 # aroma.apiBaseUrl=http://10.0.2.2:3000/api/

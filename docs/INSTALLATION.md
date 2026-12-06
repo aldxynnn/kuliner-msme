@@ -118,9 +118,9 @@ Aplikasi Android POS berada di direktori `admin-android/`.
 
 1. Salin `admin-android/local.properties.example` menjadi `admin-android/local.properties` dan isi `sdk.dir` mengarah ke Android SDK lokal (atau langsung buka folder `admin-android/` di **Android Studio** agar `local.properties` dibuat otomatis).
 2. Alamat backend dikonfigurasi otomatis via `BuildConfig.API_BASE_URL` di `admin-android/app/build.gradle.kts` (`RetrofitClient.kt` dan helper gambar di `Models.kt`):
-   - **Android Emulator ke backend lokal (`debug` default):** `http://10.0.2.2:3000/api/`
+   - **Default (`debug` & `release`):** `https://kuliner-msme-production.up.railway.app/api/`
+   - **Android Emulator ke backend lokal (opsional):** tambahkan `aroma.apiBaseUrl=http://10.0.2.2:3000/api/` di `admin-android/local.properties`
    - **Perangkat Android fisik via Wi-Fi yang sama (opsional):** tambahkan `aroma.apiBaseUrl=http://<IP-LOKAL-KOMPUTER>:3000/api/` di `admin-android/local.properties`
-   - **Build `release`:** `https://aroma-backend-15717.containers.snapdeploy.app/api/`
    *(Alternatif jika menggunakan perangkat fisik lewat kabel USB: jalankan `adb reverse tcp:3000 tcp:3000` dengan URL `http://127.0.0.1:3000/api/`)*
 3. Jalankan aplikasi ke emulator/perangkat fisik dari Android Studio atau build APK debug melalui terminal (`admin-android/`):
    ```bash

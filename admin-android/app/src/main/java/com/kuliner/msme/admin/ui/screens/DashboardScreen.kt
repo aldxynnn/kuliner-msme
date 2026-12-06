@@ -1,54 +1,58 @@
 package com.kuliner.msme.admin.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.ReceiptLong
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.R
 import com.kuliner.msme.admin.data.api.RetrofitClient
+import com.kuliner.msme.admin.data.model.ConfirmPaymentRequest
 import com.kuliner.msme.admin.data.model.DashboardSummary
+import com.kuliner.msme.admin.data.model.Order
+import com.kuliner.msme.admin.data.model.UpdateOrderStatusRequest
 import com.kuliner.msme.admin.data.model.User
-import com.kuliner.msme.admin.ui.components.NotificationBellButton
-import com.kuliner.msme.admin.ui.components.formatRupiah
+import com.kuliner.msme.admin.notification.OrderAlerts
+import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.friendlyUserName
 import kotlinx.coroutines.launch
+import java.util.Calendar
 
+/**
+ * Re-imagined "Shift Cockpit" — Bright, Airy, Action-First Warung Operations Hub.
+ * Replaces the old dark masthead + static 4-box + 01-05 directory clone with live rush-hour triage.
+ */
 @Composable
 fun DashboardScreen(
     onNavigateTo: (String) -> Unit,
-    user: User? = null,
-    onOpenNotifications: () -> Unit = {},
-    unreadNotifications: Int = 0
+    user: User? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var summary by remember { mutableStateOf<DashboardSummary?>(null) }
+    var liveOrders by remember { mutableStateOf<List<Order>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
+    var busyOrderId by remember { mutableStateOf<String?>(null) }
 
     fun loadData() {
         isLoading = true
@@ -59,431 +63,442 @@ fun DashboardScreen(
                 if (response.isSuccessful) {
                     summary = response.body()
                 }
-            } catch (e: Exception) {
-                // Ignore
+                val ordRes = api.getOrders()
+                if (ordRes.isSuccessful && ordRes.body() != null) {
+                    liveOrders = ordRes.body()!!
+                }
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
+    LaunchedEffect(Unit) { loadData() }
+
     LaunchedEffect(Unit) {
-        loadData()
+        OrderAlerts.newOrders.collect { loadData() }
     }
 
-    val pendingCount = summary?.pendingPaymentsCount ?: 0
-    val activeOrdersCount = summary?.activeOrdersCount ?: 0
+    fun handleQuickAdvance(order: Order, nextStatus: String) {
+        if (busyOrderId != null) return
+        busyOrderId = order.id
+        scope.launch {
+            try {
+                val api = RetrofitClient.getApiService(context)
+                val res = api.updateOrderStatus(order.id, UpdateOrderStatusRequest(nextStatus))
+                if (res.isSuccessful) {
+                    Toast.makeText(context, "Status ${order.orderNumber} diperbarui", Toast.LENGTH_SHORT).show()
+                    loadData()
+                }
+            } catch (_: Exception) {
+            } finally {
+                busyOrderId = null
+            }
+        }
+    }
+
+    fun handleQuickConfirmPay(order: Order) {
+        if (busyOrderId != null) return
+        busyOrderId = order.id
+        scope.launch {
+            try {
+                val api = RetrofitClient.getApiService(context)
+                val res = api.confirmPayment(ConfirmPaymentRequest(order.id))
+                if (res.isSuccessful) {
+                    Toast.makeText(context, "${order.orderNumber} LUNAS & masuk dapur", Toast.LENGTH_SHORT).show()
+                    loadData()
+                }
+            } catch (_: Exception) {
+            } finally {
+                busyOrderId = null
+            }
+        }
+    }
+
+    val unpaidCount = liveOrders.count { it.orderStatus == "MENUNGGU_PEMBAYARAN" }
+        .takeIf { liveOrders.isNotEmpty() } ?: (summary?.pendingPaymentsCount ?: 0)
+    val queueCount = liveOrders.count { it.orderStatus == "MENUNGGU_DIPROSES" }
+    val cookingCount = liveOrders.count { it.orderStatus == "DIPROSES" }
+    val readyCount = liveOrders.count { it.orderStatus == "SIAP_DISAJIKAN" }
+
+    val urgentOrders = remember(liveOrders) {
+        val priority = mapOf(
+            "SIAP_DISAJIKAN" to 0,
+            "MENUNGGU_PEMBAYARAN" to 1,
+            "MENUNGGU_DIPROSES" to 2,
+            "DIPROSES" to 3
+        )
+        liveOrders
+            .filter { it.orderStatus in priority }
+            .sortedBy { priority[it.orderStatus] ?: 9 }
+            .take(4)
+    }
+
+    val revenue = summary?.todayRevenue ?: 0
     val txCount = summary?.todayTransactionCount ?: 0
     val completedCount = summary?.completedOrdersTodayCount ?: 0
+    val avgTicket = if (txCount > 0) revenue / txCount else 0
+    val shiftGreeting = remember { buildShiftGreeting() }
     val displayName = friendlyUserName(user?.name)
-    val initial = displayName.trim().firstOrNull()?.uppercase() ?: "A"
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Pure White Anchored Header Bar
-        Surface(
+        // 1. Bright Editorial Shift Pulse Card
+        AromaCard(
             modifier = Modifier.fillMaxWidth(),
-            color = AromaSurface
+            containerColor = PlateWhite,
+            borderColor = Nasi200,
+            cornerRadius = 18.dp
         ) {
-            Column {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.Top
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Surface(
-                            modifier = Modifier.size(40.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            color = AromaTerracottaSoft,
-                            border = BorderStroke(1.dp, AromaTerracottaBorder)
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.logo_aroma),
-                                contentDescription = "Logo AROMA",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(RoundedCornerShape(12.dp))
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Halo, $displayName",
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = AromaCharcoal,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .background(AromaSuccessLive, CircleShape)
-                                )
-                                Text(
-                                    text = "AROMA POS · Shift Aktif",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = AromaTextMuted
-                                )
-                            }
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "$shiftGreeting · $displayName".uppercase(),
+                            style = AromaType.overline,
+                            color = Arang500
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = formatRupiah(revenue),
+                            style = AromaType.ledgerAmount,
+                            color = Arang900,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Omzet lunas hari ini",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Arang500
+                        )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Surface(
+                        onClick = { if (!isLoading) loadData() },
+                        modifier = Modifier.size(40.dp),
+                        shape = CircleShape,
+                        color = Nasi50,
+                        border = BorderStroke(1.dp, Nasi200)
                     ) {
-                        NotificationBellButton(
-                            unreadCount = unreadNotifications,
-                            onClick = onOpenNotifications
-                        )
-
-                        Surface(
-                            onClick = { onNavigateTo("profile") },
-                            modifier = Modifier.size(42.dp),
-                            shape = CircleShape,
-                            color = AromaTerracotta,
-                            border = BorderStroke(2.dp, AromaTerracottaSoft)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = initial,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = AromaSurface
+                        Box(contentAlignment = Alignment.Center) {
+                            if (isLoading) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    color = Sambal600,
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    Icons.Default.Refresh,
+                                    contentDescription = "Muat ulang",
+                                    tint = Arang700,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
-                HorizontalDivider(color = AromaBorder, thickness = 1.dp)
+
+                // Subtle 3-Metric Shift Ledger Strip
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    color = Nasi50,
+                    border = BorderStroke(1.dp, Nasi200)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ShiftStatCell(
+                            label = "Transaksi",
+                            value = txCount.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(color = Nasi200, modifier = Modifier.fillMaxHeight(0.75f))
+                        ShiftStatCell(
+                            label = "Selesai",
+                            value = completedCount.toString(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        VerticalDivider(color = Nasi200, modifier = Modifier.fillMaxHeight(0.75f))
+                        ShiftStatCell(
+                            label = "Rata-rata",
+                            value = if (avgTicket > 0) "${avgTicket / 1000}rb" else "-",
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Action Row: Primary POS + Quick Expense Shortcut
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = { onNavigateTo("cashier_order") },
+                        modifier = Modifier
+                            .weight(1.1f)
+                            .height(48.dp),
+                        shape = AromaShapes.Pill,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Sambal600,
+                            contentColor = PlateWhite
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Pesanan",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontSize = 13.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = { onNavigateTo("expenses") },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp),
+                        shape = AromaShapes.Pill,
+                        border = BorderStroke(1.dp, Nasi300),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = PlateWhite,
+                            contentColor = Arang900
+                        ),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                Icons.Outlined.Receipt,
+                                contentDescription = null,
+                                tint = Arang700,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Catat Biaya",
+                                style = MaterialTheme.typography.labelLarge,
+                                fontSize = 12.sp,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
             }
         }
 
-        // Scrollable Workspace
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        // 2. Single-Row Calm Kitchen Pipeline Strip (Zero Multi-Color Clutter)
+        AromaCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = PlateWhite,
+            borderColor = Nasi200,
+            cornerRadius = 16.dp
         ) {
-            // 2. Clean Split Financial Summary Card (White Top + Soft Orange KPI Footer)
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = AromaSurface,
-                border = BorderStroke(1.dp, AromaBorder)
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 18.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(3.dp)
-                                        .height(14.dp)
-                                        .clip(RoundedCornerShape(2.dp))
-                                        .background(AromaTerracotta)
-                                )
-                                Text(
-                                    text = "Omzet Lunas Hari Ini",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AromaTextSecondary
-                                )
-                            }
-
-                            Surface(
-                                onClick = { if (!isLoading) loadData() },
-                                shape = CircleShape,
-                                color = AromaCreamSoft
-                            ) {
-                                Box(
-                                    modifier = Modifier.size(30.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (isLoading) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            color = AromaTerracotta,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Default.Refresh,
-                                            contentDescription = "Muat ulang ringkasan",
-                                            tint = AromaTextSecondary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-
-                        Text(
-                            text = formatRupiah(summary?.todayRevenue ?: 0),
-                            fontSize = 32.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = (-0.8).sp,
-                            color = AromaCharcoal
-                        )
-                    }
-
-                    // Soft Orange 3-Column KPI Strip
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        color = AromaTerracottaSoft
-                    ) {
-                        Column {
-                            HorizontalDivider(color = AromaTerracottaBorder, thickness = 1.dp)
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(IntrinsicSize.Min)
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                DashboardMiniMetric(
-                                    label = "Transaksi",
-                                    value = "$txCount",
-                                    valueColor = AromaCharcoal,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .fillMaxHeight()
-                                        .background(AromaTerracottaBorder)
-                                )
-                                DashboardMiniMetric(
-                                    label = "Selesai",
-                                    value = "$completedCount",
-                                    valueColor = AromaSuccess,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(1.dp)
-                                        .fillMaxHeight()
-                                        .background(AromaTerracottaBorder)
-                                )
-                                DashboardMiniMetric(
-                                    label = "Belum Bayar",
-                                    value = "$pendingCount",
-                                    valueColor = if (pendingCount > 0) AromaTerracotta else AromaTextMuted,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable { onNavigateTo("payments") }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3. Primary Cashier Register Banner CTA
-            Surface(
-                onClick = { onNavigateTo("cashier_order") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = AromaTerracotta
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = AromaSurface.copy(alpha = 0.18f)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Default.PointOfSale,
-                                contentDescription = null,
-                                tint = AromaSurface,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Buka Kasir POS",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AromaSurface
-                        )
-                        Text(
-                            text = "Buat pesanan Dine In atau Take Away",
-                            fontSize = 12.sp,
-                            color = AromaSurface.copy(alpha = 0.88f)
-                        )
-                    }
-
-                    Surface(
-                        modifier = Modifier.size(34.dp),
-                        shape = CircleShape,
-                        color = AromaSurface
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.AutoMirrored.Filled.ArrowForward,
-                                contentDescription = "Buka POS",
-                                tint = AromaTerracotta,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 4. 2-Column Live Operations Queue Tiles
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LiveOperationTile(
-                    icon = Icons.AutoMirrored.Filled.ReceiptLong,
-                    count = "$activeOrdersCount",
-                    title = "Antrean Pesanan",
-                    subtitle = "Pantau dapur",
-                    highlight = activeOrdersCount > 0,
-                    onClick = { onNavigateTo("orders") },
-                    modifier = Modifier.weight(1f)
-                )
-                LiveOperationTile(
-                    icon = Icons.Default.Payments,
-                    count = "$pendingCount",
-                    title = "Konfirmasi Bayar",
-                    subtitle = if (pendingCount > 0) "Perlu verifikasi" else "Semua lunas",
-                    highlight = pendingCount > 0,
-                    onClick = { onNavigateTo("payments") },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // 5. Modular 2x2 Restaurant Management Grid
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                    .height(IntrinsicSize.Min)
+                    .padding(vertical = 14.dp, horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Kelola Restoran",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = AromaCharcoal
+                PipelineSegment(
+                    label = "Bayar",
+                    count = unpaidCount,
+                    dotColor = Kremes400,
+                    onClick = { onNavigateTo("orders:MENUNGGU_PEMBAYARAN") },
+                    modifier = Modifier.weight(1f)
                 )
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onNavigateTo("products") }
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Katalog Menu",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AromaTerracotta
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = AromaTerracotta,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
+                VerticalDivider(color = Nasi200, modifier = Modifier.fillMaxHeight(0.7f))
+                PipelineSegment(
+                    label = "Antre",
+                    count = queueCount,
+                    dotColor = Blirik600,
+                    onClick = { onNavigateTo("orders:MENUNGGU_DIPROSES") },
+                    modifier = Modifier.weight(1f)
+                )
+                VerticalDivider(color = Nasi200, modifier = Modifier.fillMaxHeight(0.7f))
+                PipelineSegment(
+                    label = "Goreng",
+                    count = cookingCount,
+                    dotColor = Sambal600,
+                    onClick = { onNavigateTo("orders:DIPROSES") },
+                    modifier = Modifier.weight(1f)
+                )
+                VerticalDivider(color = Nasi200, modifier = Modifier.fillMaxHeight(0.7f))
+                PipelineSegment(
+                    label = "Siap",
+                    count = readyCount,
+                    dotColor = Daun600,
+                    onClick = { onNavigateTo("orders:SIAP_DISAJIKAN") },
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ManagementGridTile(
-                        icon = Icons.Default.Category,
-                        title = "Kategori Menu",
-                        subtitle = "Susun kelompok hidangan",
-                        onClick = { onNavigateTo("categories") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ManagementGridTile(
-                        icon = Icons.Default.QrCode,
-                        title = "Meja & QR",
-                        subtitle = "Atur meja & kode QR",
-                        onClick = { onNavigateTo("tables") },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    ManagementGridTile(
-                        icon = Icons.Default.MoneyOff,
-                        title = "Biaya Harian",
-                        subtitle = "Catat pengeluaran",
-                        onClick = { onNavigateTo("expenses") },
-                        modifier = Modifier.weight(1f)
-                    )
-                    ManagementGridTile(
-                        icon = Icons.Default.Assessment,
-                        title = "Laporan Surplus",
-                        subtitle = "Omzet & arus kas",
-                        onClick = { onNavigateTo("reports") },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(6.dp))
         }
+
+        // 3. Live Rush-Hour Action Feed (One-Tap Triage right from Operations Hub)
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AromaSectionHeader(
+                overline = "ANTREAN PRIORITAS",
+                title = "Perlu tindakan sekarang",
+                trailing = {
+                    TextButton(onClick = { onNavigateTo("orders") }) {
+                        Text(
+                            text = "Semua tiket",
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = Sambal600
+                        )
+                    }
+                }
+            )
+
+            if (urgentOrders.isEmpty()) {
+                AromaCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    containerColor = PlateWhite,
+                    borderColor = Nasi200,
+                    cornerRadius = 16.dp
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Surface(
+                            modifier = Modifier.size(44.dp),
+                            shape = CircleShape,
+                            color = Daun100
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Daun600,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Dapur sedang santai",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Arang900
+                            )
+                            Text(
+                                text = "Semua pesanan aktif sudah tertangani. Siap menerima pesanan baru.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Arang500
+                            )
+                        }
+                    }
+                }
+            } else {
+                urgentOrders.forEach { order ->
+                    UrgentOrderActionCard(
+                        order = order,
+                        isBusy = busyOrderId == order.id,
+                        onOpenOrders = { onNavigateTo("orders:${order.orderStatus}") },
+                        onQuickConfirmPay = { handleQuickConfirmPay(order) },
+                        onQuickAdvance = { next -> handleQuickAdvance(order, next) }
+                    )
+                }
+            }
+        }
+
+        // 4. Clean Monochrome Owner Shortcuts Rail
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AromaSectionHeader(
+                overline = "AKSES CEPAT",
+                title = "Kelola warung"
+            )
+
+            val shortcuts = listOf(
+                Triple("Menu", Icons.Outlined.RestaurantMenu, "products"),
+                Triple("Meja & QR", Icons.Outlined.QrCode, "tables"),
+                Triple("Laporan Kas", Icons.Outlined.Assessment, "reports"),
+                Triple("Biaya", Icons.Outlined.MoneyOff, "expenses"),
+                Triple("Kategori", Icons.Outlined.Category, "categories")
+            )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(shortcuts) { (label, icon, route) ->
+                    Surface(
+                        onClick = { onNavigateTo(route) },
+                        shape = AromaShapes.Panel,
+                        color = PlateWhite,
+                        border = BorderStroke(1.dp, Nasi200)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = Arang700,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Arang900
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
     }
 }
 
 @Composable
-private fun DashboardMiniMetric(
+private fun ShiftStatCell(
     label: String,
     value: String,
-    valueColor: Color,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -492,38 +507,83 @@ private fun DashboardMiniMetric(
     ) {
         Text(
             text = value,
-            fontSize = 17.sp,
-            fontWeight = FontWeight.ExtraBold,
-            color = valueColor
+            style = AromaType.statCount,
+            fontSize = 15.sp,
+            color = Arang900,
+            maxLines = 1
         )
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
+            style = MaterialTheme.typography.bodySmall,
             fontSize = 11.sp,
-            fontWeight = FontWeight.Medium,
-            color = AromaTextSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            color = Arang500,
+            maxLines = 1
         )
     }
 }
 
 @Composable
-private fun LiveOperationTile(
-    icon: ImageVector,
-    count: String,
-    title: String,
-    subtitle: String,
-    highlight: Boolean,
+private fun PipelineSegment(
+    label: String,
+    count: Int,
+    dotColor: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = AromaSurface,
-        border = BorderStroke(1.dp, if (highlight) AromaTerracottaBorder else AromaBorder)
+    Column(
+        modifier = modifier
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .background(if (count > 0) dotColor else Nasi300, CircleShape)
+            )
+            Text(
+                text = count.toString(),
+                style = AromaType.statCount,
+                fontSize = 19.sp,
+                color = if (count > 0) Arang900 else Arang400
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = Arang500,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun UrgentOrderActionCard(
+    order: Order,
+    isBusy: Boolean,
+    onOpenOrders: () -> Unit,
+    onQuickConfirmPay: () -> Unit,
+    onQuickAdvance: (String) -> Unit
+) {
+    val visual = orderStatusVisual(order.orderStatus)
+    val summaryText = order.orderDetails.joinToString(", ") { "${it.quantity}× ${it.productName}" }
+    val contextLabel = if (order.orderType == "DINE_IN") {
+        formatTableDisplay(order.table?.tableNumber)
+    } else {
+        "Bawa pulang"
+    }
+
+    AromaTicketCard(
+        modifier = Modifier.fillMaxWidth(),
+        spineColor = visual.spine,
+        onClick = onOpenOrders
     ) {
         Column(
             modifier = Modifier
@@ -536,105 +596,112 @@ private fun LiveOperationTile(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Surface(
-                    modifier = Modifier.size(36.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (highlight) AromaTerracottaSoft else AromaCreamSoft
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = order.orderNumber,
+                        style = AromaType.ticket,
+                        fontSize = 13.sp,
+                        color = Arang900,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    AromaStatusBadge(visual = visual, showDot = true)
+                }
+                OrderAgeBadge(createdAt = order.createdAt, isActive = true)
+            }
+
+            Text(
+                text = "${order.customerName?.takeIf { it.isNotBlank() } ?: "Pelanggan"} · $contextLabel",
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+                color = Arang700
+            )
+
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Arang500,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = formatRupiah(order.total),
+                    style = AromaType.price,
+                    color = Arang900
+                )
+
+                val (btnLabel, btnColor, onAction) = when {
+                    order.orderStatus == "MENUNGGU_PEMBAYARAN" -> Triple(
+                        "Terima bayar",
+                        Daun600,
+                        onQuickConfirmPay
+                    )
+                    order.orderStatus == "MENUNGGU_DIPROSES" -> Triple(
+                        "Mulai goreng",
+                        Sambal600,
+                        { onQuickAdvance("DIPROSES") }
+                    )
+                    order.orderStatus == "DIPROSES" -> Triple(
+                        "Siap saji",
+                        Daun600,
+                        { onQuickAdvance("SIAP_DISAJIKAN") }
+                    )
+                    else -> Triple(
+                        "Tandai selesai",
+                        Arang900,
+                        { onQuickAdvance("SELESAI") }
+                    )
+                }
+
+                Button(
+                    onClick = onAction,
+                    enabled = !isBusy,
+                    modifier = Modifier.height(38.dp),
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = btnColor,
+                        contentColor = PlateWhite
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                ) {
+                    if (isBusy) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = PlateWhite,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Text(btnLabel, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.width(4.dp))
                         Icon(
-                            icon,
+                            Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = if (highlight) AromaTerracotta else AromaTextSecondary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                     }
                 }
-
-                Text(
-                    text = count,
-                    fontSize = 24.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (highlight) AromaTerracotta else AromaCharcoal
-                )
-            }
-
-            Column {
-                Text(
-                    text = title,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AromaCharcoal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = AromaTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
             }
         }
     }
 }
 
-@Composable
-private fun ManagementGridTile(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        color = AromaSurface,
-        border = BorderStroke(1.dp, AromaBorder)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Surface(
-                modifier = Modifier.size(38.dp),
-                shape = RoundedCornerShape(11.dp),
-                color = AromaTerracottaSoft,
-                border = BorderStroke(1.dp, AromaTerracottaBorder)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        icon,
-                        contentDescription = null,
-                        tint = AromaTerracotta,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
-
-            Column {
-                Text(
-                    text = title,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AromaCharcoal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = subtitle,
-                    fontSize = 11.sp,
-                    color = AromaTextMuted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
+private fun buildShiftGreeting(): String {
+    val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when (hour) {
+        in 4..10 -> "Shift Pagi"
+        in 11..14 -> "Shift Siang"
+        in 15..18 -> "Shift Sore"
+        else -> "Shift Malam"
     }
 }

@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -21,19 +21,16 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.ui.theme.AromaBorder
-import com.kuliner.msme.admin.ui.theme.AromaCharcoal
-import com.kuliner.msme.admin.ui.theme.AromaError
-import com.kuliner.msme.admin.ui.theme.AromaSurface
+import com.kuliner.msme.admin.ui.theme.*
 
 /** Badge angka kecil di pojok ikon notifikasi / navigasi. */
 @Composable
 fun CountBadge(
     count: Int,
     modifier: Modifier = Modifier,
-    backgroundColor: Color = AromaError,
-    textColor: Color = AromaSurface,
-    borderColor: Color? = null
+    backgroundColor: Color = Sambal600,
+    textColor: Color = PlateWhite,
+    borderColor: Color? = PlateWhite
 ) {
     if (count <= 0) return
     val label = if (count > 99) "99+" else count.toString()
@@ -41,40 +38,41 @@ fun CountBadge(
         modifier = modifier,
         shape = RoundedCornerShape(50),
         color = backgroundColor,
-        border = borderColor?.let { BorderStroke(1.dp, it) }
+        border = borderColor?.let { BorderStroke(1.5.dp, it) }
     ) {
         Box(
             modifier = Modifier
-                .defaultMinSize(minWidth = 17.dp, minHeight = 17.dp)
+                .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
                 .padding(horizontal = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = label,
+                style = AromaType.qty,
                 color = textColor,
                 fontSize = 9.sp,
-                fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
         }
     }
 }
 
-/** Tombol lonceng dengan badge jumlah notifikasi belum dibaca. */
+/** Tombol lonceng terang dengan badge jumlah notifikasi belum dibaca. */
 @Composable
 fun NotificationBellButton(
     unreadCount: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    containerColor: Color = AromaSurface,
-    iconTint: Color = AromaCharcoal,
-    borderColor: Color = AromaBorder,
-    icon: ImageVector = Icons.Default.Notifications
+    containerColor: Color = PlateWhite,
+    iconTint: Color = Arang900,
+    borderColor: Color = Nasi200,
+    badgeBorderColor: Color = PlateWhite,
+    icon: ImageVector = Icons.Outlined.Notifications
 ) {
     Box(modifier = modifier) {
         Surface(
             onClick = onClick,
-            modifier = Modifier.size(44.dp),
+            modifier = Modifier.size(40.dp),
             shape = CircleShape,
             color = containerColor,
             shadowElevation = 0.dp,
@@ -94,7 +92,9 @@ fun NotificationBellButton(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 3.dp, y = (-3).dp),
-            borderColor = AromaSurface
+            backgroundColor = Sambal600,
+            textColor = PlateWhite,
+            borderColor = badgeBorderColor
         )
     }
 }

@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <circle cx="32" cy="32" r="32" fill="#FBF7EF"/>
+  <!-- Outer Open Tampah Rim -->
+  <path
+    d="M44.5 11.4A24 24 0 1 1 19.5 11.4"
+    stroke="#1B1411"
+    stroke-width="3.4"
+    stroke-linecap="round"
+  />
+  <!-- Lower Sliced Lengkuas Rhizome Arc -->
+  <path
+    d="M21 48.2A18 18 0 0 0 43 48.2"
+    stroke="#E2A03A"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  />
+  <!-- Sculpted Botanical-Flame 'A' -->
+  <path
+    d="M32 9.2C26.4 18.8 21.8 30.2 19.4 43.2H24.6C26.4 33.4 29.1 25.2 32 19.2C34.9 25.4 37.6 33.8 39.2 43.2H45C42.4 29.8 37.6 18.4 32 9.2Z"
+    fill="#1B1411"
+  />
+  <!-- Central Sambal Diamond Ember -->
+  <path
+    d="M32 29.2L36.5 34.8L32 40.4L27.5 34.8Z"
+    fill="#C2361F"
+  />
+</svg>

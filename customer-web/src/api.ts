@@ -1,9 +1,12 @@
 import { Category, Product, Table, Order, OrderType, PaymentMethod } from './types';
 
+const PROD_API_BASE_URL = 'https://kuliner-msme-production.up.railway.app/api';
 const API_BASE_URL =
   (import.meta as any).env?.VITE_API_BASE_URL ||
-  'https://aroma-backend-15717.containers.snapdeploy.app/api';
-export const BACKEND_URL = API_BASE_URL.replace(/\/api\/?$/, '');
+  ((import.meta as any).env?.DEV ? '/api' : PROD_API_BASE_URL);
+export const BACKEND_URL = (
+  (import.meta as any).env?.VITE_API_BASE_URL || PROD_API_BASE_URL
+).replace(/\/api\/?$/, '');
 
 export function getImageUrl(imagePath?: string | null): string {
   if (!imagePath) return '';
@@ -13,8 +16,19 @@ export function getImageUrl(imagePath?: string | null): string {
   return `${BACKEND_URL}${imagePath.startsWith('/') ? '' : '/'}${imagePath}`;
 }
 
+async function fetchWithColdStartRetry(url: string, retries = 2): Promise<Response> {
+  let res = await fetch(url);
+  let attempt = 0;
+  while (res.status === 503 && attempt < retries) {
+    attempt += 1;
+    await new Promise((r) => setTimeout(r, 3500));
+    res = await fetch(url);
+  }
+  return res;
+}
+
 export async function fetchCategories(): Promise<Category[]> {
-  const res = await fetch(`${API_BASE_URL}/categories`);
+  const res = await fetchWithColdStartRetry(`${API_BASE_URL}/categories`);
   if (!res.ok) throw new Error('Gagal mengambil daftar kategori');
   return res.json();
 }
@@ -24,7 +38,7 @@ export async function fetchProducts(categoryId?: string, search?: string): Promi
   if (categoryId) params.append('categoryId', categoryId);
   if (search) params.append('search', search);
 
-  const res = await fetch(`${API_BASE_URL}/products?${params.toString()}`);
+  const res = await fetchWithColdStartRetry(`${API_BASE_URL}/products?${params.toString()}`);
   if (!res.ok) throw new Error('Gagal mengambil daftar produk');
   return res.json();
 }

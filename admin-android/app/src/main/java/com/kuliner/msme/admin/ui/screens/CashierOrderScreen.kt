@@ -10,22 +10,24 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.kuliner.msme.admin.data.api.RetrofitClient
 import com.kuliner.msme.admin.data.model.*
 import com.kuliner.msme.admin.ui.components.*
@@ -38,7 +40,17 @@ data class CartItem(
     var notes: String
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val CASHIER_QUICK_NOTES = listOf(
+    "Sambal dipisah",
+    "Tanpa sambal",
+    "Bagian paha",
+    "Bagian dada",
+    "Kremes banyak",
+    "Es sedikit",
+    "Tanpa es"
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CashierOrderScreen(
     onOrderCreated: () -> Unit
@@ -55,11 +67,16 @@ fun CashierOrderScreen(
     var selectedTable by remember { mutableStateOf<Table?>(null) }
     var customerName by remember { mutableStateOf("") }
     var paymentMethod by remember { mutableStateOf("CASH") } // "CASH" or "QRIS"
+    var markPaidImmediately by remember { mutableStateOf(true) } // Utilizes backend paymentStatus="PAID"
+    var cashReceivedText by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
 
     val cartItems = remember { mutableStateListOf<CartItem>() }
     var isCartSheetVisible by remember { mutableStateOf(false) }
+    var isTablePickerVisible by remember { mutableStateOf(false) }
+    var editingNoteItem by remember { mutableStateOf<CartItem?>(null) }
     var isLoading by remember { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
 
     fun loadData() {
         isLoading = true
@@ -73,17 +90,14 @@ fun CashierOrderScreen(
                 if (catRes.isSuccessful && catRes.body() != null) categories = catRes.body()!!
                 if (prodRes.isSuccessful && prodRes.body() != null) products = prodRes.body()!!
                 if (tableRes.isSuccessful && tableRes.body() != null) tables = tableRes.body()!!
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        loadData()
-    }
+    LaunchedEffect(Unit) { loadData() }
 
     val filteredProducts = products.filter { product ->
         val matchesCategory = selectedCategoryId == null || product.categoryId == selectedCategoryId
@@ -93,6 +107,17 @@ fun CashierOrderScreen(
 
     val totalCartCount = cartItems.sumOf { it.quantity }
     val totalCartPrice = cartItems.sumOf { it.product.price * it.quantity }
+
+    LaunchedEffect(totalCartPrice) {
+        if (totalCartPrice > 0) {
+            val currentVal = cashReceivedText.filter { it.isDigit() }.toIntOrNull() ?: 0
+            if (currentVal < totalCartPrice) {
+                cashReceivedText = totalCartPrice.toString()
+            }
+        } else {
+            cashReceivedText = ""
+        }
+    }
 
     fun handleAddToCart(product: Product) {
         val index = cartItems.indexOfFirst { it.product.id == product.id }
@@ -117,20 +142,30 @@ fun CashierOrderScreen(
         }
     }
 
+    fun handleUpdateNote(productId: String, note: String) {
+        val index = cartItems.indexOfFirst { it.product.id == productId }
+        if (index > -1) {
+            cartItems[index] = cartItems[index].copy(notes = note.trim())
+        }
+    }
+
     fun handleRemoveItem(productId: String) {
         cartItems.removeAll { it.product.id == productId }
     }
 
     fun handleCreateOrder() {
         if (cartItems.isEmpty()) {
-            Toast.makeText(context, "Keranjang masih kosong", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Nota kasir masih kosong", Toast.LENGTH_SHORT).show()
             return
         }
         if (orderType == "DINE_IN" && selectedTable == null) {
-            Toast.makeText(context, "Pilih meja terlebih dahulu untuk Dine In", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Pilih nomor meja dulu untuk makan di sini", Toast.LENGTH_SHORT).show()
+            isTablePickerVisible = true
             return
         }
+        if (isSubmitting) return
 
+        isSubmitting = true
         scope.launch {
             try {
                 val api = RetrofitClient.getApiService(context)
@@ -140,6 +175,7 @@ fun CashierOrderScreen(
                     tableNumber = if (orderType == "DINE_IN") selectedTable?.tableNumber else null,
                     tableId = if (orderType == "DINE_IN") selectedTable?.id else null,
                     paymentMethod = paymentMethod,
+                    paymentStatus = if (markPaidImmediately) "PAID" else "PENDING",
                     items = cartItems.map {
                         OrderItemPayload(
                             productId = it.product.id,
@@ -151,8 +187,15 @@ fun CashierOrderScreen(
 
                 val res = api.createCashierOrder(payload)
                 if (res.isSuccessful && res.body() != null) {
-                    Toast.makeText(context, "Pesanan kasir berhasil dibuat!", Toast.LENGTH_SHORT).show()
+                    val toastText = if (markPaidImmediately) {
+                        "Pesanan LUNAS & langsung masuk antrean dapur!"
+                    } else {
+                        "Pesanan dibuat (menunggu pembayaran)"
+                    }
+                    Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
                     cartItems.clear()
+                    customerName = ""
+                    cashReceivedText = ""
                     isCartSheetVisible = false
                     onOrderCreated()
                 } else {
@@ -161,695 +204,1026 @@ fun CashierOrderScreen(
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+            } finally {
+                isSubmitting = false
             }
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(bottom = if (totalCartCount > 0) 84.dp else 0.dp)
-        ) {
-            Spacer(modifier = Modifier.height(12.dp))
+        val isSplitTablet = maxWidth >= 720.dp
 
-            // Unified Commercial Segmented Order Mode Switcher
-            AromaSegmentedControl(
-                options = listOf(
-                    "Dine In" to Icons.Default.TableBar,
-                    "Take Away" to Icons.Default.ShoppingBag
-                ),
-                selectedIndex = if (orderType == "DINE_IN") 0 else 1,
-                onSelect = { index ->
-                    if (index == 0) {
-                        orderType = "DINE_IN"
-                    } else {
-                        orderType = "TAKE_AWAY"
-                        selectedTable = null
-                    }
-                },
+        Row(modifier = Modifier.fillMaxSize()) {
+            // Left: Fast Bright Register Workspace
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Table Selection Row (Dine In)
-            if (orderType == "DINE_IN") {
-                Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "PILIH MEJA",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.8.sp,
-                            color = AromaTextMuted
-                        )
-                        Text(
-                            text = selectedTable?.tableNumber ?: "Belum dipilih",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (selectedTable != null) AromaTerracotta else AromaTextMuted
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(tables) { table ->
-                            val isSelected = selectedTable?.id == table.id
-                            Surface(
-                                onClick = { selectedTable = table },
-                                modifier = Modifier.defaultMinSize(minHeight = 36.dp),
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isSelected) AromaTerracottaSoft else AromaSurface,
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (isSelected) AromaTerracotta else AromaBorder
-                                )
-                            ) {
-                                Box(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = table.tableNumber,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (isSelected) AromaTerracotta else AromaCharcoal
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                }
-            }
-
-            // Category Filter Rail
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .weight(1f)
+                    .fillMaxHeight()
             ) {
-                item {
-                    AromaFilterPill(
-                        label = "Semua",
-                        selected = selectedCategoryId == null,
-                        onClick = { selectedCategoryId = null }
-                    )
-                }
-                items(categories) { cat ->
-                    AromaFilterPill(
-                        label = cat.name,
-                        selected = selectedCategoryId == cat.id,
-                        onClick = { selectedCategoryId = cat.id }
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Photo-Forward 2-Column Register Grid
-            if (isLoading) {
-                AromaLoadingState(message = "Memuat daftar menu POS...")
-            } else if (filteredProducts.isEmpty()) {
-                AromaEmptyState(
-                    icon = Icons.Default.Fastfood,
-                    title = "Tidak ada produk menu",
-                    subtitle = "Pilih kategori lain atau tambahkan menu terlebih dahulu."
-                )
-            } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = if (!isSplitTablet && totalCartCount > 0) 86.dp else 0.dp)
                 ) {
-                    items(filteredProducts) { product ->
-                        val inCart = cartItems.find { it.product.id == product.id }
-                        val imageUrl = getProductImageUrl(product.image)
-
-                        AromaCard(
-                            onClick = { if (product.isAvailable) handleAddToCart(product) },
-                            modifier = Modifier.fillMaxWidth(),
-                            borderColor = if (inCart != null) AromaTerracotta else AromaBorder,
-                            cornerRadius = 12.dp
+                    // Clean Bright Top Order Context Strip (Phone)
+                    if (!isSplitTablet) {
+                        Surface(
+                            color = PlateWhite,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                Box(
+                            Column {
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(120.dp)
-                                        .clip(RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp))
-                                        .background(AromaCreamSoft),
-                                    contentAlignment = Alignment.Center
+                                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (imageUrl != null) {
-                                        AsyncImage(
-                                            model = imageUrl,
-                                            contentDescription = product.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Default.Fastfood,
-                                            contentDescription = null,
-                                            tint = AromaTextMuted,
-                                            modifier = Modifier.size(30.dp)
-                                        )
-                                    }
+                                    AromaSegmentedControl(
+                                        options = listOf(
+                                            "Di sini" to Icons.Outlined.TableBar,
+                                            "Bungkus" to Icons.Outlined.ShoppingBag
+                                        ),
+                                        selectedIndex = if (orderType == "DINE_IN") 0 else 1,
+                                        onSelect = { idx ->
+                                            if (idx == 0) {
+                                                orderType = "DINE_IN"
+                                            } else {
+                                                orderType = "TAKE_AWAY"
+                                                selectedTable = null
+                                            }
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
 
-                                    if (!product.isAvailable) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(AromaCharcoal.copy(alpha = 0.65f)),
-                                            contentAlignment = Alignment.Center
+                                    if (orderType == "DINE_IN") {
+                                        Surface(
+                                            onClick = { isTablePickerVisible = true },
+                                            modifier = Modifier.height(44.dp),
+                                            shape = AromaShapes.Pill,
+                                            color = if (selectedTable != null) Daun100 else Sambal50,
+                                            border = BorderStroke(
+                                                1.dp,
+                                                if (selectedTable != null) Daun200 else Sambal200
+                                            )
                                         ) {
-                                            Surface(
-                                                shape = RoundedCornerShape(6.dp),
-                                                color = AromaSurface
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 Text(
-                                                    text = "HABIS",
-                                                    fontFamily = FontFamily.Monospace,
-                                                    color = AromaCharcoal,
+                                                    text = selectedTable?.let { formatTableDisplay(it.tableNumber) }
+                                                        ?: "Pilih meja",
+                                                    fontFamily = PlusJakartaFontFamily,
+                                                    fontSize = 12.sp,
                                                     fontWeight = FontWeight.Bold,
-                                                    fontSize = 10.sp,
-                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                    color = if (selectedTable != null) Daun700 else Sambal700
+                                                )
+                                                Icon(
+                                                    Icons.Default.KeyboardArrowDown,
+                                                    contentDescription = null,
+                                                    tint = if (selectedTable != null) Daun700 else Sambal700,
+                                                    modifier = Modifier.size(16.dp)
                                                 )
                                             }
-                                        }
-                                    }
-
-                                    if (inCart != null) {
-                                        Surface(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(8.dp),
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = AromaSuccess
-                                        ) {
-                                            Text(
-                                                text = "${inCart.quantity}×",
-                                                fontFamily = FontFamily.Monospace,
-                                                color = AromaSurface,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 11.sp,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
                                         }
                                     }
                                 }
+                                HorizontalDivider(color = Nasi200, thickness = 1.dp)
+                            }
+                        }
+                    }
 
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(
-                                        text = product.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp,
-                                        lineHeight = 17.sp,
-                                        maxLines = 2,
-                                        minLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        color = AromaCharcoal
-                                    )
+                    Spacer(Modifier.height(10.dp))
 
-                                    Spacer(modifier = Modifier.height(8.dp))
+                    // Fast Search Field
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        placeholder = {
+                            Text("Cari menu cepat...", style = MaterialTheme.typography.bodySmall, color = Arang400)
+                        },
+                        leadingIcon = {
+                            Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotBlank()) {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Default.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = AromaShapes.Pill,
+                        colors = aromaTextFieldColors(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    )
 
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
+                    Spacer(Modifier.height(10.dp))
+
+                    LazyRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        item {
+                            AromaFilterPill(
+                                label = "Semua",
+                                selected = selectedCategoryId == null,
+                                onClick = { selectedCategoryId = null }
+                            )
+                        }
+                        items(categories) { cat ->
+                            AromaFilterPill(
+                                label = cat.name,
+                                selected = selectedCategoryId == cat.id,
+                                onClick = { selectedCategoryId = cat.id }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (isLoading) {
+                        AromaLoadingState(message = "Memuat katalog kasir...")
+                    } else if (filteredProducts.isEmpty()) {
+                        AromaEmptyState(
+                            icon = Icons.Outlined.RestaurantMenu,
+                            title = "Menu tidak ditemukan",
+                            subtitle = "Pilih kategori lain atau ubah kata kunci pencarian."
+                        )
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minSize = 154.dp),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            items(filteredProducts, key = { it.id }) { product ->
+                                val inCart = cartItems.find { it.product.id == product.id }
+                                PosPlateTile(
+                                    product = product,
+                                    qtyInCart = inCart?.quantity ?: 0,
+                                    onTap = { if (product.isAvailable) handleAddToCart(product) },
+                                    onStep = { delta -> handleUpdateQty(product.id, delta) }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Bright Elevated Floating Nota Dock (Phone)
+                if (!isSplitTablet && totalCartCount > 0) {
+                    Surface(
+                        onClick = { isCartSheetVisible = true },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        shape = AromaShapes.Pill,
+                        color = PlateWhite,
+                        border = BorderStroke(1.5.dp, Sambal600),
+                        shadowElevation = 4.dp
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Surface(
+                                    modifier = Modifier.size(40.dp),
+                                    shape = CircleShape,
+                                    color = Sambal50,
+                                    border = BorderStroke(1.dp, Sambal200)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Text(
-                                            text = formatRupiah(product.price),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AromaCharcoal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
+                                            text = "$totalCartCount",
+                                            style = AromaType.qty,
+                                            color = Sambal600,
+                                            fontSize = 14.sp
                                         )
-
-                                        Spacer(modifier = Modifier.width(4.dp))
-
-                                        Surface(
-                                            onClick = { if (product.isAvailable) handleAddToCart(product) },
-                                            modifier = Modifier.size(34.dp),
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = when {
-                                                !product.isAvailable -> AromaCreamTrack
-                                                inCart != null -> AromaTerracotta
-                                                else -> AromaTerracottaSoft
-                                            },
-                                            border = if (product.isAvailable && inCart == null) {
-                                                BorderStroke(1.dp, AromaTerracottaBorder)
-                                            } else null
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Default.Add,
-                                                    contentDescription = "Tambah",
-                                                    tint = when {
-                                                        !product.isAvailable -> AromaTextMuted
-                                                        inCart != null -> AromaSurface
-                                                        else -> AromaTerracotta
-                                                    },
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                            }
-                                        }
                                     }
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "NOTA KASIR",
+                                        style = AromaType.overline,
+                                        color = Arang500
+                                    )
+                                    Text(
+                                        text = formatRupiah(totalCartPrice),
+                                        style = AromaType.price,
+                                        fontSize = 16.sp,
+                                        color = Arang900
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = AromaShapes.Pill,
+                                color = Sambal600
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        "Checkout",
+                                        color = PlateWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Icon(
+                                        Icons.Default.ChevronRight,
+                                        contentDescription = null,
+                                        tint = PlateWhite,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                 }
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Clean Brand Orange Floating Register Checkout Bar (Matches Customer Web Dock)
-        if (totalCartCount > 0) {
-            Surface(
-                onClick = { isCartSheetVisible = true },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = AromaTerracotta,
-                shadowElevation = 4.dp
-            ) {
-                Row(
+            // Right: Persistent Split-Screen Bright Nota Panel (Tablet >= 720dp)
+            if (isSplitTablet) {
+                VerticalDivider(color = Nasi200, thickness = 1.dp)
+                Surface(
+                    color = PlateWhite,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                        .width(380.dp)
+                        .fillMaxHeight()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            modifier = Modifier.size(38.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            color = AromaSurface
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = "$totalCartCount",
-                                    color = AromaTerracotta,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.width(12.dp))
-
-                        Column {
-                            Text(
-                                text = "TOTAL PESANAN",
-                                fontSize = 10.sp,
-                                color = AromaSurface.copy(alpha = 0.85f),
-                                fontWeight = FontWeight.SemiBold,
-                                letterSpacing = 0.6.sp
-                            )
-                            Text(
-                                text = formatRupiah(totalCartPrice),
-                                fontWeight = FontWeight.ExtraBold,
-                                fontSize = 16.sp,
-                                color = AromaSurface
-                            )
-                        }
-                    }
-
-                    Button(
-                        onClick = { isCartSheetVisible = true },
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = AromaSurface,
-                            contentColor = AromaTerracotta
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
-                    ) {
-                        Text("Checkout", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            Icons.Default.ChevronRight,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
+                    CashierNotaContent(
+                        cartItems = cartItems,
+                        orderType = orderType,
+                        onOrderTypeChange = { next ->
+                            orderType = next
+                            if (next == "TAKE_AWAY") selectedTable = null
+                        },
+                        selectedTable = selectedTable,
+                        onOpenTablePicker = { isTablePickerVisible = true },
+                        customerName = customerName,
+                        onCustomerNameChange = { customerName = it },
+                        paymentMethod = paymentMethod,
+                        onPaymentMethodChange = { paymentMethod = it },
+                        markPaidImmediately = markPaidImmediately,
+                        onMarkPaidChange = { markPaidImmediately = it },
+                        cashReceivedText = cashReceivedText,
+                        onCashReceivedChange = { cashReceivedText = it },
+                        totalCount = totalCartCount,
+                        totalPrice = totalCartPrice,
+                        isSubmitting = isSubmitting,
+                        showOrderTypeControls = true,
+                        onUpdateQty = ::handleUpdateQty,
+                        onEditNote = { editingNoteItem = it },
+                        onRemoveItem = ::handleRemoveItem,
+                        onSubmit = ::handleCreateOrder,
+                        onClose = null
+                    )
                 }
             }
         }
     }
 
-    // Checkout Bottom Sheet
-    if (isCartSheetVisible) {
+    // Visual Table Grid Picker Sheet
+    if (isTablePickerVisible) {
         ModalBottomSheet(
-            onDismissRequest = { isCartSheetVisible = false },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            onDismissRequest = { isTablePickerVisible = false },
+            containerColor = PlateWhite,
+            shape = AromaShapes.SheetTop
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp)
-                    .padding(bottom = 24.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "TIKET KASIR",
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp,
-                            color = AromaTerracotta
-                        )
-                        Text(
-                            text = "Keranjang Pesanan",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AromaCharcoal
-                        )
-                        Text(
-                            text = if (orderType == "DINE_IN") {
-                                "Dine In · ${selectedTable?.tableNumber ?: "Meja belum dipilih"}"
-                            } else {
-                                "Take Away · $totalCartCount item"
-                            },
-                            fontSize = 12.sp,
-                            color = AromaTextMuted
-                        )
-                    }
-                    IconButton(
-                        onClick = { isCartSheetVisible = false },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(Icons.Default.Close, contentDescription = "Tutup", tint = AromaCharcoal)
-                    }
+                Column {
+                    Text("PILIH MEJA", style = AromaType.overline, color = Sambal600)
+                    Text(
+                        "Tentukan meja pelanggan",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Arang900
+                    )
                 }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                if (cartItems.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(140.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            "Keranjang masih kosong",
-                            color = AromaTextMuted,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                if (tables.isEmpty()) {
+                    Text(
+                        "Belum ada daftar meja. Tambahkan meja di menu Kelola > Meja & QR.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Arang500
+                    )
                 } else {
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 100.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 240.dp),
+                            .heightIn(max = 320.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        items(cartItems) { item ->
-                            val itemImageUrl = getProductImageUrl(item.product.image)
-
+                        items(tables, key = { it.id }) { table ->
+                            val isChosen = selectedTable?.id == table.id
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = AromaCreamSoft,
-                                border = BorderStroke(1.dp, AromaBorder)
+                                onClick = {
+                                    selectedTable = table
+                                    isTablePickerVisible = false
+                                },
+                                shape = AromaShapes.Ticket,
+                                color = if (isChosen) Sambal600 else Nasi50,
+                                border = BorderStroke(1.dp, if (isChosen) Sambal600 else Nasi200)
                             ) {
-                                Row(
+                                Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                        .padding(vertical = 14.dp, horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(46.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AromaSurface),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        if (itemImageUrl != null) {
-                                            AsyncImage(
-                                                model = itemImageUrl,
-                                                contentDescription = item.product.name,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize()
-                                            )
-                                        } else {
-                                            Icon(
-                                                Icons.Default.Fastfood,
-                                                contentDescription = null,
-                                                tint = AromaTextMuted,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.width(10.dp))
-
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = item.product.name,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = AromaCharcoal,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = formatRupiah(item.product.price * item.quantity),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AromaTerracotta
-                                        )
-                                    }
-
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Surface(
-                                            onClick = { handleUpdateQty(item.product.id, -1) },
-                                            modifier = Modifier.size(32.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = AromaSurface,
-                                            border = BorderStroke(1.dp, AromaBorder)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Default.Remove,
-                                                    contentDescription = "Kurang",
-                                                    tint = AromaCharcoal,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-
-                                        Text(
-                                            text = "${item.quantity}",
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = AromaCharcoal,
-                                            modifier = Modifier.padding(horizontal = 4.dp)
-                                        )
-
-                                        Surface(
-                                            onClick = { handleUpdateQty(item.product.id, 1) },
-                                            modifier = Modifier.size(32.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = AromaTerracotta
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    Icons.Default.Add,
-                                                    contentDescription = "Tambah",
-                                                    tint = AromaSurface,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = { handleRemoveItem(item.product.id) },
-                                            modifier = Modifier.size(34.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Hapus",
-                                                tint = AromaError,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
-                                    }
+                                    Text(
+                                        text = formatTableDisplay(table.tableNumber),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontSize = 13.sp,
+                                        color = if (isChosen) PlateWhite else Arang900
+                                    )
                                 }
                             }
                         }
                     }
                 }
+            }
+        }
+    }
 
-                Spacer(modifier = Modifier.height(14.dp))
-                AromaDashedDivider()
-                Spacer(modifier = Modifier.height(12.dp))
+    // Per-Item Quick Kitchen Note Sheet
+    if (editingNoteItem != null) {
+        val target = editingNoteItem!!
+        var noteDraft by remember(target.product.id) { mutableStateOf(target.notes) }
 
-                OutlinedTextField(
-                    value = customerName,
-                    onValueChange = { customerName = it },
-                    label = { Text("Nama Pelanggan (Opsional)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = aromaTextFieldColors()
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                Text(
-                    text = "Metode Pembayaran",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = AromaCharcoal
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    val isCash = paymentMethod == "CASH"
-                    Surface(
-                        onClick = { paymentMethod = "CASH" },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isCash) AromaTerracottaSoft else AromaSurface,
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (isCash) AromaTerracotta else AromaBorder
-                        )
+        AlertDialog(
+            onDismissRequest = { editingNoteItem = null },
+            containerColor = PlateWhite,
+            shape = AromaShapes.Panel,
+            title = {
+                Column {
+                    Text("CATATAN DAPUR", style = AromaType.overline, color = Sambal600)
+                    Text(
+                        text = target.product.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = Arang900,
+                        maxLines = 2
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.Payments,
-                                contentDescription = null,
-                                tint = if (isCash) AromaTerracotta else AromaTextMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Tunai (Cash)",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isCash) AromaTerracotta else AromaCharcoal
+                        CASHIER_QUICK_NOTES.forEach { chip ->
+                            val active = noteDraft.contains(chip, ignoreCase = true)
+                            AromaFilterPill(
+                                label = chip,
+                                selected = active,
+                                onClick = {
+                                    val parts = noteDraft.split(",").map { it.trim() }.filter { it.isNotBlank() }
+                                    noteDraft = if (active) {
+                                        parts.filterNot { it.equals(chip, ignoreCase = true) }.joinToString(", ")
+                                    } else {
+                                        (parts + chip).joinToString(", ")
+                                    }
+                                }
                             )
                         }
                     }
+                    OutlinedTextField(
+                        value = noteDraft,
+                        onValueChange = { noteDraft = it },
+                        label = { Text("Catatan khusus") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AromaShapes.Ticket,
+                        colors = aromaTextFieldColors()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        handleUpdateNote(target.product.id, noteDraft)
+                        editingNoteItem = null
+                    },
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite)
+                ) {
+                    Text("Simpan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingNoteItem = null }) {
+                    Text("Batal", fontWeight = FontWeight.Bold, color = Arang700)
+                }
+            }
+        )
+    }
 
-                    val isQris = paymentMethod == "QRIS"
+    // Phone Nota & Settlement Checkout BottomSheet
+    if (isCartSheetVisible) {
+        ModalBottomSheet(
+            onDismissRequest = { isCartSheetVisible = false },
+            containerColor = PlateWhite,
+            shape = AromaShapes.SheetTop
+        ) {
+            CashierNotaContent(
+                cartItems = cartItems,
+                orderType = orderType,
+                onOrderTypeChange = { next ->
+                    orderType = next
+                    if (next == "TAKE_AWAY") selectedTable = null
+                },
+                selectedTable = selectedTable,
+                onOpenTablePicker = { isTablePickerVisible = true },
+                customerName = customerName,
+                onCustomerNameChange = { customerName = it },
+                paymentMethod = paymentMethod,
+                onPaymentMethodChange = { paymentMethod = it },
+                markPaidImmediately = markPaidImmediately,
+                onMarkPaidChange = { markPaidImmediately = it },
+                cashReceivedText = cashReceivedText,
+                onCashReceivedChange = { cashReceivedText = it },
+                totalCount = totalCartCount,
+                totalPrice = totalCartPrice,
+                isSubmitting = isSubmitting,
+                showOrderTypeControls = false,
+                onUpdateQty = ::handleUpdateQty,
+                onEditNote = { editingNoteItem = it },
+                onRemoveItem = ::handleRemoveItem,
+                onSubmit = ::handleCreateOrder,
+                onClose = { isCartSheetVisible = false }
+            )
+        }
+    }
+}
+
+@Composable
+private fun PosPlateTile(
+    product: Product,
+    qtyInCart: Int,
+    onTap: () -> Unit,
+    onStep: (Int) -> Unit
+) {
+    val imageUrl = getProductImageUrl(product.image)
+    AromaCard(
+        onClick = onTap,
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = PlateWhite,
+        borderColor = if (qtyInCart > 0) Sambal600 else Nasi200,
+        cornerRadius = 14.dp
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                PlateImage(
+                    imageUrl = imageUrl,
+                    contentDescription = product.name,
+                    size = 82.dp,
+                    available = product.isAvailable
+                )
+
+                if (!product.isAvailable) {
                     Surface(
-                        onClick = { paymentMethod = "QRIS" },
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isQris) AromaTerracottaSoft else AromaSurface,
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (isQris) AromaTerracotta else AromaBorder
-                        )
+                        shape = AromaShapes.Pill,
+                        color = Cabai100,
+                        border = BorderStroke(1.dp, Cabai200)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                Icons.Default.QrCode,
-                                contentDescription = null,
-                                tint = if (isQris) AromaTerracotta else AromaTextMuted,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "QRIS",
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = if (isQris) AromaTerracotta else AromaCharcoal
-                            )
-                        }
+                        Text(
+                            text = "HABIS",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Cabai800,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                        )
                     }
                 }
+            }
 
-                Spacer(modifier = Modifier.height(16.dp))
+            Spacer(Modifier.height(10.dp))
 
+            Text(
+                text = product.name,
+                style = MaterialTheme.typography.titleSmall,
+                fontSize = 13.sp,
+                lineHeight = 17.sp,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                color = if (product.isAvailable) Arang900 else Arang400
+            )
+
+            Spacer(Modifier.height(4.dp))
+
+            Text(
+                text = formatRupiah(product.price),
+                style = AromaType.price,
+                fontSize = 13.sp,
+                color = if (qtyInCart > 0) Sambal600 else Arang700
+            )
+
+            Spacer(Modifier.height(8.dp))
+
+            if (product.isAvailable && qtyInCart > 0) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Surface(
+                        onClick = { onStep(-1) },
+                        modifier = Modifier.size(30.dp),
+                        shape = CircleShape,
+                        color = Nasi50,
+                        border = BorderStroke(1.dp, Nasi200)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Remove, contentDescription = "Kurangi", tint = Arang900, modifier = Modifier.size(14.dp))
+                        }
+                    }
                     Text(
-                        text = "Total Pembayaran",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 14.sp,
-                        color = AromaTextSecondary
+                        text = "$qtyInCart",
+                        style = AromaType.qty,
+                        color = Sambal600
                     )
-                    Text(
-                        text = formatRupiah(totalCartPrice),
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 20.sp,
-                        color = AromaCharcoal
-                    )
+                    Surface(
+                        onClick = { onStep(1) },
+                        modifier = Modifier.size(30.dp),
+                        shape = CircleShape,
+                        color = Sambal600
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Add, contentDescription = "Tambah", tint = PlateWhite, modifier = Modifier.size(14.dp))
+                        }
+                    }
                 }
+            } else if (product.isAvailable) {
+                Surface(
+                    shape = AromaShapes.Pill,
+                    color = Nasi50,
+                    border = BorderStroke(1.dp, Nasi200),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "+ Tambah",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Arang700
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(14.dp))
+@Composable
+private fun CashierNotaContent(
+    cartItems: List<CartItem>,
+    orderType: String,
+    onOrderTypeChange: (String) -> Unit,
+    selectedTable: Table?,
+    onOpenTablePicker: () -> Unit,
+    customerName: String,
+    onCustomerNameChange: (String) -> Unit,
+    paymentMethod: String,
+    onPaymentMethodChange: (String) -> Unit,
+    markPaidImmediately: Boolean,
+    onMarkPaidChange: (Boolean) -> Unit,
+    cashReceivedText: String,
+    onCashReceivedChange: (String) -> Unit,
+    totalCount: Int,
+    totalPrice: Int,
+    isSubmitting: Boolean,
+    showOrderTypeControls: Boolean,
+    onUpdateQty: (String, Int) -> Unit,
+    onEditNote: (CartItem) -> Unit,
+    onRemoveItem: (String) -> Unit,
+    onSubmit: () -> Unit,
+    onClose: (() -> Unit)?
+) {
+    val receivedAmount = cashReceivedText.filter { it.isDigit() }.toIntOrNull() ?: 0
+    val changeAmount = (receivedAmount - totalPrice).coerceAtLeast(0)
+    val needsCashCalc = paymentMethod == "CASH" && markPaidImmediately && totalPrice > 0
 
-                Button(
-                    onClick = { handleCreateOrder() },
-                    enabled = cartItems.isNotEmpty(),
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 18.dp)
+            .padding(top = if (onClose == null) 16.dp else 0.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text(
+                    text = "NOTA KASIR",
+                    style = AromaType.overline,
+                    color = Sambal600
+                )
+                Text(
+                    text = "Ringkasan pesanan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Arang900
+                )
+            }
+            if (onClose != null) {
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.Default.Close, contentDescription = "Tutup", tint = Arang900)
+                }
+            } else {
+                AromaTag(
+                    label = "$totalCount PORSI",
+                    backgroundColor = Sambal50,
+                    textColor = Sambal700,
+                    borderColor = Sambal200
+                )
+            }
+        }
+
+        if (showOrderTypeControls) {
+            AromaSegmentedControl(
+                options = listOf(
+                    "Di sini" to Icons.Outlined.TableBar,
+                    "Bungkus" to Icons.Outlined.ShoppingBag
+                ),
+                selectedIndex = if (orderType == "DINE_IN") 0 else 1,
+                onSelect = { onOrderTypeChange(if (it == 0) "DINE_IN" else "TAKE_AWAY") }
+            )
+            if (orderType == "DINE_IN") {
+                OutlinedButton(
+                    onClick = onOpenTablePicker,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = AromaTerracotta,
-                        contentColor = AromaSurface
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+                        .height(44.dp),
+                    shape = AromaShapes.Ticket,
+                    border = BorderStroke(1.dp, if (selectedTable != null) Daun200 else Nasi300),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = if (selectedTable != null) Daun100 else Nasi50,
+                        contentColor = if (selectedTable != null) Daun700 else Arang900
+                    )
                 ) {
-                    Text("Proses Pesanan", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text(
+                        text = selectedTable?.let { "Meja terpilih: ${formatTableDisplay(it.tableNumber)}" }
+                            ?: "Pilih nomor meja...",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp
+                    )
                 }
+            }
+        }
+
+        if (cartItems.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(140.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "Ketuk menu di sebelah kiri untuk mulai mencatat pesanan.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Arang500,
+                    textAlign = TextAlign.Center
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                cartItems.forEach { item ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = AromaShapes.Ticket,
+                        color = Nasi50,
+                        border = BorderStroke(1.dp, Nasi200)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                PlateImage(
+                                    imageUrl = getProductImageUrl(item.product.image),
+                                    contentDescription = item.product.name,
+                                    size = 42.dp
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.product.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontSize = 13.sp,
+                                        lineHeight = 17.sp,
+                                        color = Arang900,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Spacer(Modifier.height(2.dp))
+                                    Text(
+                                        text = formatRupiah(item.product.price * item.quantity),
+                                        style = AromaType.price,
+                                        fontSize = 12.sp,
+                                        color = Arang700
+                                    )
+                                }
+
+                                Spacer(Modifier.width(8.dp))
+
+                                val isLastOne = item.quantity <= 1
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Surface(
+                                        onClick = {
+                                            if (isLastOne) {
+                                                onRemoveItem(item.product.id)
+                                            } else {
+                                                onUpdateQty(item.product.id, -1)
+                                            }
+                                        },
+                                        modifier = Modifier.size(32.dp),
+                                        shape = CircleShape,
+                                        color = if (isLastOne) Cabai100 else PlateWhite,
+                                        border = BorderStroke(1.dp, if (isLastOne) Cabai200 else Nasi200)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = if (isLastOne) Icons.Default.DeleteOutline else Icons.Default.Remove,
+                                                contentDescription = if (isLastOne) "Hapus" else "Kurangi",
+                                                tint = if (isLastOne) Cabai800 else Arang900,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${item.quantity}",
+                                        style = AromaType.qty,
+                                        color = Arang900,
+                                        modifier = Modifier.widthIn(min = 24.dp),
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Surface(
+                                        onClick = { onUpdateQty(item.product.id, 1) },
+                                        modifier = Modifier.size(32.dp),
+                                        shape = CircleShape,
+                                        color = Sambal600
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(Icons.Default.Add, contentDescription = "Tambah", tint = PlateWhite, modifier = Modifier.size(15.dp))
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Per-item Quick Note Trigger
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (item.notes.isNotBlank()) "Catatan: ${item.notes}" else "Tanpa catatan dapur",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontSize = 11.sp,
+                                    color = if (item.notes.isNotBlank()) Sambal700 else Arang400,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = { onEditNote(item) },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                    modifier = Modifier.height(28.dp)
+                                ) {
+                                    Text(
+                                        text = if (item.notes.isNotBlank()) "Ubah" else "+ Catatan",
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Sambal600
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        AromaDashedDivider()
+
+        OutlinedTextField(
+            value = customerName,
+            onValueChange = onCustomerNameChange,
+            label = { Text("Atas nama (opsional)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = AromaShapes.Ticket,
+            colors = aromaTextFieldColors()
+        )
+
+        // Payment Method Selection
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = "METODE BAYAR", style = AromaType.overline, color = Arang500)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                listOf("CASH" to "Tunai", "QRIS" to "QRIS").forEach { (key, label) ->
+                    val active = paymentMethod == key
+                    Surface(
+                        onClick = { onPaymentMethodChange(key) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(44.dp),
+                        shape = AromaShapes.Ticket,
+                        color = if (active) Sambal50 else PlateWhite,
+                        border = BorderStroke(if (active) 1.5.dp else 1.dp, if (active) Sambal600 else Nasi200)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (key == "CASH") Icons.Outlined.Payments else Icons.Outlined.QrCode,
+                                contentDescription = null,
+                                tint = if (active) Sambal600 else Arang500,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = label,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (active) Sambal700 else Arang700
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Settlement Mode Toggle (Uses Backend paymentStatus: PAID vs PENDING!)
+        AromaSegmentedControl(
+            options = listOf(
+                "Langsung lunas" to Icons.Default.CheckCircle,
+                "Bayar nanti" to Icons.Default.Schedule
+            ),
+            selectedIndex = if (markPaidImmediately) 0 else 1,
+            onSelect = { onMarkPaidChange(it == 0) }
+        )
+
+        // Live Cash Kembalian Calculator when paying Cash immediately
+        if (needsCashCalc) {
+            val nominals = buildSmartCashNominals(totalPrice)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    nominals.forEach { (label, value) ->
+                        val chosen = receivedAmount == value
+                        Surface(
+                            onClick = { onCashReceivedChange(value.toString()) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(36.dp),
+                            shape = AromaShapes.Pill,
+                            color = if (chosen) Sambal600 else Nasi50,
+                            border = BorderStroke(1.dp, if (chosen) Sambal600 else Nasi200)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = label,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (chosen) PlateWhite else Arang700,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = cashReceivedText,
+                    onValueChange = { onCashReceivedChange(it.filter { ch -> ch.isDigit() }) },
+                    label = { Text("Uang diterima (Rp)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    color = if (receivedAmount >= totalPrice) Daun100 else Cabai100,
+                    border = BorderStroke(1.dp, if (receivedAmount >= totalPrice) Daun200 else Cabai200)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (receivedAmount >= totalPrice) "KEMBALIAN" else "KURANG",
+                            style = AromaType.overline,
+                            color = if (receivedAmount >= totalPrice) Daun700 else Cabai800
+                        )
+                        Text(
+                            text = if (receivedAmount >= totalPrice) {
+                                formatRupiah(changeAmount)
+                            } else {
+                                formatRupiah(totalPrice - receivedAmount)
+                            },
+                            style = AromaType.price,
+                            fontSize = 16.sp,
+                            color = if (receivedAmount >= totalPrice) Daun700 else Cabai800
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(text = "TOTAL TAGIHAN", style = AromaType.overline, color = Arang500)
+            Text(
+                text = formatRupiah(totalPrice),
+                style = AromaType.totalAmount,
+                color = Arang900
+            )
+        }
+
+        Button(
+            onClick = onSubmit,
+            enabled = cartItems.isNotEmpty() && !isSubmitting && (!needsCashCalc || receivedAmount >= totalPrice),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(AromaDimens.PrimaryCtaHeight),
+            shape = AromaShapes.Pill,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Sambal600,
+                contentColor = PlateWhite
+            ),
+            elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
+        ) {
+            if (isSubmitting) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = PlateWhite, strokeWidth = 2.dp)
+            } else {
+                Text(
+                    text = if (markPaidImmediately) "Bayar & kirim ke dapur" else "Buat pesanan",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
             }
         }
     }

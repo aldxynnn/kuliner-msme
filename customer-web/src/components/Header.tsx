@@ -1,6 +1,8 @@
 import React from 'react';
-import { Clock, Utensils, ShoppingBag } from 'lucide-react';
+import { ReceiptText, ShoppingBag, Utensils, Receipt } from 'lucide-react';
 import { OrderStatus, OrderType } from '../types';
+import { AromaLockup } from './brand/AromaBrand';
+import { formatRupiah, formatTableLabel, formatTableStub } from '../utils/format';
 
 interface HeaderProps {
   tableNumber: string | null;
@@ -8,25 +10,46 @@ interface HeaderProps {
   onOrderTypeChange: (type: OrderType) => void;
   activeOrderNumber: string | null;
   activeOrderStatus?: OrderStatus;
+  cartCount: number;
+  cartTotal: number;
+  pulseCount: number;
   onOpenOrderTracking: () => void;
+  onOpenCart: () => void;
 }
 
 const getCompactStatusLabel = (status?: OrderStatus): string => {
   switch (status) {
     case 'MENUNGGU_PEMBAYARAN':
-      return 'Menunggu Bayar';
+      return 'Belum bayar';
     case 'MENUNGGU_DIPROSES':
-      return 'Antrean';
+      return 'Antre';
     case 'DIPROSES':
-      return 'Dimasak';
+      return 'Digoreng';
     case 'SIAP_DISAJIKAN':
-      return 'Siap Saji';
+      return 'Siap saji';
     case 'SELESAI':
       return 'Selesai';
     case 'DIBATALKAN':
-      return 'Dibatalkan';
+      return 'Batal';
     default:
-      return 'Status';
+      return 'Lacak';
+  }
+};
+
+const getStatusDotClass = (status?: OrderStatus): string => {
+  switch (status) {
+    case 'MENUNGGU_PEMBAYARAN':
+      return 'bg-kremes-600';
+    case 'MENUNGGU_DIPROSES':
+      return 'bg-blirik-600';
+    case 'DIPROSES':
+      return 'bg-sambal-600';
+    case 'SIAP_DISAJIKAN':
+      return 'bg-daun-600';
+    case 'DIBATALKAN':
+      return 'bg-cabai-800';
+    default:
+      return 'bg-daun-600';
   }
 };
 
@@ -36,121 +59,137 @@ export const Header: React.FC<HeaderProps> = ({
   onOrderTypeChange,
   activeOrderNumber,
   activeOrderStatus,
+  cartCount,
+  cartTotal,
+  pulseCount,
   onOpenOrderTracking,
+  onOpenCart,
 }) => {
-  return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-paper-200">
-      {/* Main Clean Navigation Bar */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-        {/* Brand Identity */}
-        <div className="flex items-center gap-3 min-w-0">
-          <img
-            src="/logo-aroma.png"
-            alt="Logo AROMA Ayam Goreng Lengkuas"
-            className="w-9 h-9 rounded-xl object-cover border border-spice-200 shrink-0 bg-spice-50"
-          />
-          <div className="flex items-center gap-2.5 min-w-0">
-            <h1 className="font-display font-extrabold text-xl sm:text-[22px] text-spice-500 tracking-tight leading-none shrink-0">
-              AROMA
-            </h1>
-            <span className="hidden sm:block h-4 w-px bg-paper-200 shrink-0" aria-hidden="true" />
-            <p className="hidden sm:block text-xs font-medium text-ink-muted truncate">
-              Ayam Goreng Lengkuas
-            </p>
-          </div>
-        </div>
+  const tableStub = formatTableStub(tableNumber);
+  const tableLabel = formatTableLabel(tableNumber);
 
-        {/* Desktop Order Mode Switcher */}
+  return (
+    <header className="sticky top-0 z-40 h-[64px] bg-nasi-50/95 backdrop-blur-md border-b border-nasi-200">
+      <div className="max-w-6xl mx-auto px-3 md:px-6 h-full flex items-center justify-between gap-1.5 md:gap-3">
+        {/* Bespoke TAMPAH Brand Lockup (Light variant matching airy warm masthead) */}
+        <a
+          href="#top"
+          aria-label="Aroma Ayam Goreng Lengkuas"
+          className="inline-flex items-center min-w-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-sambal-600 rounded-sm shrink-0"
+        >
+          <AromaLockup variant="light" size="sm" showSubtitle={false} className="md:hidden" />
+          <AromaLockup variant="light" size="md" showSubtitle className="hidden md:inline-flex" />
+        </a>
+
+        {/* Dining Context Switch (Single source of truth in top navbar across all viewports) */}
         <div
           role="group"
-          aria-label="Tipe Pemesanan"
-          className="hidden md:flex items-center bg-paper-100 p-1 rounded-full border border-paper-200"
+          aria-label="Pilih cara makan"
+          className="flex items-center gap-0.5 md:gap-1 p-0.5 md:p-1 rounded-full bg-nasi-100 border border-nasi-200 shrink-0"
         >
           <button
             type="button"
             onClick={() => onOrderTypeChange('DINE_IN')}
             aria-pressed={orderType === 'DINE_IN'}
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+            className={`px-2 md:px-3.5 py-1 md:py-1.5 rounded-full text-[11px] md:text-xs font-bold inline-flex items-center gap-1 md:gap-1.5 transition-colors whitespace-nowrap ${
               orderType === 'DINE_IN'
-                ? 'bg-spice-500 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-spice-600'
+                ? 'bg-nasi-50 text-arang-900 shadow-sm border border-nasi-200'
+                : 'text-arang-500 hover:text-arang-900 border border-transparent'
             }`}
           >
-            <Utensils className="w-3.5 h-3.5 shrink-0" />
-            <span>Dine In</span>
+            <Utensils className="hidden md:block w-3.5 h-3.5 text-sambal-600 shrink-0" />
+            <span className="md:hidden">{tableStub ? tableStub : 'Di sini'}</span>
+            <span className="hidden md:inline">
+              {tableLabel ? `Makan di sini · ${tableLabel}` : 'Makan di sini'}
+            </span>
           </button>
           <button
             type="button"
             onClick={() => onOrderTypeChange('TAKE_AWAY')}
             aria-pressed={orderType === 'TAKE_AWAY'}
-            className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+            className={`px-2 md:px-3.5 py-1 md:py-1.5 rounded-full text-[11px] md:text-xs font-bold inline-flex items-center gap-1 md:gap-1.5 transition-colors whitespace-nowrap ${
               orderType === 'TAKE_AWAY'
-                ? 'bg-spice-500 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-spice-600'
+                ? 'bg-nasi-50 text-arang-900 shadow-sm border border-nasi-200'
+                : 'text-arang-500 hover:text-arang-900 border border-transparent'
             }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span>Take Away</span>
+            <ShoppingBag className="hidden md:block w-3.5 h-3.5 text-sambal-600 shrink-0" />
+            <span className="md:hidden">Bungkus</span>
+            <span className="hidden md:inline">Bawa pulang</span>
           </button>
         </div>
 
-        {/* Right Context Actions: Live Order Tracker & Table Tag */}
-        <div className="flex items-center gap-2 shrink-0">
-          {activeOrderNumber && (
-            <button
-              type="button"
-              onClick={onOpenOrderTracking}
-              className="inline-flex items-center gap-2 min-h-[36px] px-3 py-1.5 rounded-full bg-spice-50 text-spice-600 border border-spice-200 text-xs font-bold hover:bg-spice-100 active:scale-[0.98] transition-all"
-            >
-              <span className="relative flex h-2 w-2 shrink-0">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-spice-500 opacity-65" />
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-spice-500" />
-              </span>
-              <Clock className="w-3.5 h-3.5 hidden sm:block shrink-0" />
-              <span className="hidden sm:inline text-xs">
-                {getCompactStatusLabel(activeOrderStatus)}
-              </span>
-              <span className="sm:hidden">Pesanan</span>
-            </button>
-          )}
-
-          {tableNumber && (
-            <div className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-full bg-spice-50 text-spice-700 border border-spice-200 text-xs font-bold">
-              <span className="w-2 h-2 rounded-full bg-spice-500 shrink-0" />
-              <span className="max-w-[96px] truncate">{tableNumber}</span>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Mobile Compact Order Mode Strip */}
-      <div className="md:hidden bg-white border-t border-paper-200 px-4 py-2">
-        <div className="grid grid-cols-2 gap-1 bg-paper-100 p-1 rounded-full border border-paper-200">
+        {/* Right Actions: Ticket Tracking + Nota Drawer Trigger */}
+        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+          {/* Active Ticket or Order Lookup Trigger */}
           <button
             type="button"
-            onClick={() => onOrderTypeChange('DINE_IN')}
-            aria-pressed={orderType === 'DINE_IN'}
-            className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-              orderType === 'DINE_IN'
-                ? 'bg-spice-500 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-spice-600'
+            onClick={onOpenOrderTracking}
+            aria-label={activeOrderNumber ? `Lihat status pesanan ${activeOrderNumber}` : 'Lacak tiket pesanan'}
+            className={`press-tactile inline-flex items-center gap-1.5 md:gap-2 h-[34px] md:h-[38px] px-2.5 md:px-3 rounded-full border text-xs font-bold transition-colors ${
+              activeOrderNumber
+                ? 'bg-kremes-100 hover:bg-kremes-200/70 border-kremes-400/60 text-arang-900'
+                : 'bg-nasi-100 hover:bg-nasi-200/70 border-nasi-200 text-arang-700'
             }`}
           >
-            <Utensils className="w-3.5 h-3.5 shrink-0" />
-            <span>Dine In</span>
+            {activeOrderNumber ? (
+              <>
+                <span className="relative flex h-2 w-2 shrink-0">
+                  {activeOrderStatus !== 'SELESAI' && activeOrderStatus !== 'DIBATALKAN' && (
+                    <span
+                      className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${getStatusDotClass(
+                        activeOrderStatus
+                      )}`}
+                    />
+                  )}
+                  <span
+                    className={`relative inline-flex rounded-full h-2 w-2 ${getStatusDotClass(
+                      activeOrderStatus
+                    )}`}
+                  />
+                </span>
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wide">
+                  {getCompactStatusLabel(activeOrderStatus)}
+                </span>
+              </>
+            ) : (
+              <>
+                <ReceiptText className="w-3.5 h-3.5 text-arang-500 shrink-0" />
+                <span className="hidden md:inline">Lacak tiket</span>
+              </>
+            )}
           </button>
+
+          {/* Nota Trigger (Opens Slide-Over Drawer on ALL screen sizes) */}
           <button
             type="button"
-            onClick={() => onOrderTypeChange('TAKE_AWAY')}
-            aria-pressed={orderType === 'TAKE_AWAY'}
-            className={`min-h-[36px] inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all ${
-              orderType === 'TAKE_AWAY'
-                ? 'bg-spice-500 text-white shadow-sm'
-                : 'text-ink-secondary hover:text-spice-600'
+            onClick={onOpenCart}
+            aria-label={cartCount > 0 ? `Buka nota, ${cartCount} porsi` : 'Buka nota pesanan'}
+            className={`press-tactile inline-flex items-center gap-1.5 md:gap-2 h-[34px] md:h-[38px] pl-2.5 pr-3 md:pl-3 md:pr-3.5 rounded-full font-bold text-xs transition-colors ${
+              cartCount > 0
+                ? 'bg-sambal-600 hover:bg-sambal-700 text-nasi-50 shadow-press'
+                : 'bg-nasi-50 hover:bg-nasi-100 border border-nasi-300 text-arang-900'
             }`}
           >
-            <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-            <span>Take Away</span>
+            {cartCount > 0 ? (
+              <>
+                <span
+                  key={pulseCount}
+                  className="animate-split-flap inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-nasi-50 text-sambal-700 font-mono text-[11px] font-bold tabular-nums"
+                >
+                  {cartCount}
+                </span>
+                <span className="hidden md:inline font-mono text-xs font-bold tabular-nums">
+                  {formatRupiah(cartTotal)}
+                </span>
+                <span className="md:hidden">Nota</span>
+              </>
+            ) : (
+              <>
+                <Receipt className="w-3.5 h-3.5 text-sambal-600" />
+                <span>Nota</span>
+              </>
+            )}
           </button>
         </div>
       </div>

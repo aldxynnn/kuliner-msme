@@ -1,456 +1,563 @@
-import React, { useState, useEffect, useCallback } from 'react';
-import { Category, Product, CartItem, OrderType, Order, PaymentMethod } from './types';
-import { fetchCategories, fetchProducts, createOrder, trackOrder } from './api';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { RefreshCw, X } from 'lucide-react';
+import { Product } from './types';
+import {
+  isDrinkProduct,
+  isExtraProduct,
+  useMenu,
+  useNota,
+  useOrderContext,
+} from './hooks/useOrderFlow';
 import { Header } from './components/Header';
 import { HeroSection } from './components/HeroSection';
-import { CategoryBar } from './components/CategoryBar';
+import { CategoryBar, QuickMenuFilter } from './components/CategoryBar';
 import { ProductCard } from './components/ProductCard';
 import { ProductDetailModal } from './components/ProductDetailModal';
-import { CartDrawer, CartOrderTicketPanel } from './components/CartDrawer';
+import { CartDrawer } from './components/CartDrawer';
 import { OrderTrackingModal } from './components/OrderTrackingModal';
-import {
-  Search,
-  ShoppingBag,
-  UtensilsCrossed,
-  X,
-  RefreshCw,
-  AlertCircle,
-  CheckCircle2,
-  ArrowRight,
-} from 'lucide-react';
-import { formatRupiah } from './utils/format';
+import { NotaDock } from './components/NotaDock';
+import { AromaLockup, EmptyPlateIllustration } from './components/brand/AromaBrand';
+
+function getCategoryKitchenNote(name: string): string {
+  const lower = name.toLowerCase();
+  if (lower.includes('makan') || lower.includes('ayam') || lower.includes('bebek')) {
+    return 'Digoreng hangat saat dipesan, lengkap dengan kremes lengkuas renyah.';
+  }
+  if (lower.includes('minum')) {
+    return 'Segar menemani gurihnya sambal dan kremesan.';
+  }
+  if (lower.includes('tambahan') || lower.includes('lauk') || lower.includes('camilan')) {
+    return 'Pelengkap pas buat satu meja.';
+  }
+  return 'Racikan dapur Aroma, siap dinikmati hangat.';
+}
+
+function isTrayCategory(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.includes('minum') ||
+    lower.includes('tambahan') ||
+    lower.includes('camilan') ||
+    lower.includes('pelengkap')
+  );
+}
+
+function getTrayGridColsClass(count: number): string {
+  if (count === 5 || count === 10) {
+    return 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5 sm:gap-4';
+  }
+  if (count === 3 || count === 6) {
+    return 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3.5 sm:gap-4';
+  }
+  return 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3.5 sm:gap-4';
+}
+
+function getMainGridColsClass(count: number): string {
+  if (count === 4) {
+    return 'grid grid-cols-1 md:grid-cols-2 gap-4';
+  }
+  return 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4';
+}
 
 export const App: React.FC = () => {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [products, setProducts] = useState<Product[]>([]);
-  const [heroFeaturedProduct, setHeroFeaturedProduct] = useState<Product | null>(null);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [orderType, setOrderType] = useState<OrderType>('DINE_IN');
-  const [tableNumber, setTableNumber] = useState<string | null>(null);
+  const {
+    categories,
+    allProducts,
+    sections,
+    searchResults,
+    searchQuery,
+    setSearchQuery,
+    isLoading,
+    isSearching,
+    loadError,
+    featuredProducts,
+    reload,
+  } = useMenu();
 
-  // Visual Loading & Error States
-  const [isLoadingProducts, setIsLoadingProducts] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [addedToast, setAddedToast] = useState<string | null>(null);
+  const {
+    cartItems,
+    totalCount,
+    totalPrice,
+    pulseCount,
+    addToCart,
+    updateQuantity,
+    updateItemNotes,
+    removeItem,
+    clearCart,
+    reorderFromOrder,
+  } = useNota();
 
-  // Cart State
-  const [cartItems, setCartItems] = useState<CartItem[]>([]);
+  const {
+    orderType,
+    setOrderType,
+    tableNumber,
+    activeOrder,
+    isTrackingModalOpen,
+    setIsTrackingModalOpen,
+    submitOrder,
+    lookupOrder,
+    clearActiveOrder,
+  } = useOrderContext();
+
+  const [activeCategoryId, setActiveCategoryId] = useState<string | null>(null);
+  const [quickFilter, setQuickFilter] = useState<QuickMenuFilter>('all');
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [selectedProductForModal, setSelectedProductForModal] = useState<Product | null>(null);
 
-  // Order Tracking State
-  const [activeOrder, setActiveOrder] = useState<Order | null>(null);
-  const [isTrackingModalOpen, setIsTrackingModalOpen] = useState(false);
+  const sectionRefs = useRef<Record<string, HTMLElement | null>>({});
 
-  // Initial Load: Read URL params for table & stored order tracking
-  useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const tableParam = urlParams.get('table');
-    if (tableParam) {
-      setTableNumber(tableParam);
-      setOrderType('DINE_IN');
-    }
-
-    const savedOrderNumber = localStorage.getItem('kuliner_active_order_number');
-    if (savedOrderNumber) {
-      trackOrder(savedOrderNumber)
-        .then((ord) => setActiveOrder(ord))
-        .catch(() => localStorage.removeItem('kuliner_active_order_number'));
-    }
-  }, []);
-
-  // Poll Active Order Status every 5 seconds
-  useEffect(() => {
-    if (!activeOrder) return;
-
-    const interval = setInterval(() => {
-      trackOrder(activeOrder.orderNumber)
-        .then((updated) => setActiveOrder(updated))
-        .catch(() => {});
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [activeOrder?.orderNumber]);
-
-  // Load Categories
-  const loadCategories = useCallback(() => {
-    fetchCategories()
-      .then((data) => setCategories(data))
-      .catch((err) => console.error(err));
-  }, []);
-
-  useEffect(() => {
-    loadCategories();
-  }, [loadCategories]);
-
-  // Load Products
-  const loadProducts = useCallback(() => {
-    let active = true;
-    setIsLoadingProducts(true);
-    setLoadError(null);
-
-    fetchProducts(selectedCategoryId || undefined, searchQuery || undefined)
-      .then((data) => {
-        if (!active) return;
-        setProducts(data);
-        if (!selectedCategoryId && !searchQuery.trim() && data.length > 0) {
-          const spotlight =
-            data.find((p) => p.isAvailable && Boolean(p.image)) ||
-            data.find((p) => p.isAvailable) ||
-            data[0];
-          setHeroFeaturedProduct(spotlight);
-        }
-      })
-      .catch((err) => {
-        if (!active) return;
-        console.error(err);
-        setLoadError('Tidak dapat memuat daftar menu. Pastikan backend aktif dan koneksi lancar.');
-      })
-      .finally(() => {
-        if (active) setIsLoadingProducts(false);
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [selectedCategoryId, searchQuery]);
-
-  useEffect(() => {
-    return loadProducts();
-  }, [loadProducts]);
-
-  // Auto-dismiss cart toast feedback
-  useEffect(() => {
-    if (!addedToast) return;
-    const timer = setTimeout(() => setAddedToast(null), 2200);
-    return () => clearTimeout(timer);
-  }, [addedToast]);
-
-  // Cart Actions
-  const handleAddToCart = (product: Product, quantity: number, notes: string) => {
-    setCartItems((prev) => {
-      const existingIndex = prev.findIndex((item) => item.product.id === product.id);
-      if (existingIndex > -1) {
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...updated[existingIndex],
-          quantity: updated[existingIndex].quantity + quantity,
-          notes: notes || updated[existingIndex].notes,
-        };
-        return updated;
-      }
-      return [...prev, { product, quantity, notes }];
-    });
-    setAddedToast(`${quantity}× ${product.name} masuk ke tiket`);
+  const applyQuickFilter = (list: Product[]): Product[] => {
+    if (quickFilter === 'available') return list.filter((p) => p.isAvailable);
+    if (quickFilter === 'under20k') return list.filter((p) => p.isAvailable && p.price <= 20000);
+    return list;
   };
 
-  const handleUpdateQuantity = (productId: string, newQuantity: number) => {
-    if (newQuantity <= 0) {
-      handleRemoveItem(productId);
-      return;
-    }
-    setCartItems((prev) =>
-      prev.map((item) =>
-        item.product.id === productId ? { ...item, quantity: newQuantity } : item
-      )
+  const filteredSections = useMemo(() => {
+    return sections
+      .map((sec) => ({
+        category: sec.category,
+        products: applyQuickFilter(sec.products),
+      }))
+      .filter((sec) => sec.products.length > 0);
+  }, [sections, quickFilter]);
+
+  const filteredSearchResults = useMemo(() => {
+    if (!searchResults) return null;
+    return applyQuickFilter(searchResults);
+  }, [searchResults, quickFilter]);
+
+  // Smart pairing suggestions for Cart Drawer & Dish Detail Modal
+  const cartPairingSuggestions = useMemo(() => {
+    const inCartIds = new Set(cartItems.map((i) => i.product.id));
+    const hasDrink = cartItems.some((i) => isDrinkProduct(i.product));
+    const candidates = allProducts.filter((p) => p.isAvailable && !inCartIds.has(p.id));
+    const drinks = candidates.filter((p) => isDrinkProduct(p));
+    const extras = candidates.filter((p) => isExtraProduct(p));
+    const prioritized = !hasDrink ? [...drinks, ...extras] : [...extras, ...drinks];
+    return prioritized.slice(0, 3);
+  }, [allProducts, cartItems]);
+
+  const modalPairingSuggestions = useMemo(() => {
+    if (!selectedProductForModal) return [];
+    const targetIsDrink = isDrinkProduct(selectedProductForModal);
+    const candidates = allProducts.filter(
+      (p) => p.isAvailable && p.id !== selectedProductForModal.id
     );
+    const matches = targetIsDrink
+      ? candidates.filter((p) => !isDrinkProduct(p))
+      : candidates.filter((p) => isDrinkProduct(p) || isExtraProduct(p));
+    return matches.slice(0, 2);
+  }, [allProducts, selectedProductForModal]);
+
+  useEffect(() => {
+    if (!activeCategoryId && filteredSections.length > 0) {
+      setActiveCategoryId(filteredSections[0].category.id);
+    }
+  }, [filteredSections, activeCategoryId]);
+
+  // Scroll-spy synced cleanly with Header (64px) + CategoryBar (54px) = 118px
+  useEffect(() => {
+    if (filteredSections.length === 0 || searchQuery.trim()) return;
+
+    let rafId = 0;
+    const updateActiveFromScroll = () => {
+      rafId = 0;
+      const threshold = 164;
+      let currentId = filteredSections[0].category.id;
+
+      for (const { category } of filteredSections) {
+        const el = sectionRefs.current[category.id];
+        if (!el) continue;
+        if (el.getBoundingClientRect().top <= threshold) {
+          currentId = category.id;
+        }
+      }
+
+      const nearBottom =
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 40;
+      if (nearBottom) {
+        currentId = filteredSections[filteredSections.length - 1].category.id;
+      }
+
+      setActiveCategoryId((prev) => (prev === currentId ? prev : currentId));
+    };
+
+    const onScroll = () => {
+      if (!rafId) {
+        rafId = window.requestAnimationFrame(updateActiveFromScroll);
+      }
+    };
+
+    updateActiveFromScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [filteredSections, searchQuery]);
+
+  const handleSelectCategory = (catId: string) => {
+    setActiveCategoryId(catId);
+    const el = sectionRefs.current[catId];
+    if (el) {
+      const top = el.getBoundingClientRect().top + window.scrollY - 134;
+      window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    }
   };
 
-  const handleRemoveItem = (productId: string) => {
-    setCartItems((prev) => prev.filter((item) => item.product.id !== productId));
-  };
-
-  // Checkout Action
   const handleCheckout = async (
     customerName: string,
-    paymentMethod: PaymentMethod,
-    manualTableNumber?: string
+    paymentMethod: 'QRIS' | 'CASH',
+    manualTableNumber?: string,
+    orderNotes?: string
   ) => {
-    const payload = {
-      customerName,
-      orderType,
-      tableNumber: orderType === 'DINE_IN' ? tableNumber || manualTableNumber : undefined,
-      paymentMethod,
-      items: cartItems.map((item) => ({
-        productId: item.product.id,
-        quantity: item.quantity,
-        notes: item.notes,
-      })),
-    };
-
-    const newOrder = await createOrder(payload);
-    setActiveOrder(newOrder);
-    localStorage.setItem('kuliner_active_order_number', newOrder.orderNumber);
-    setCartItems([]);
-    setIsTrackingModalOpen(true);
+    await submitOrder(cartItems, customerName, paymentMethod, manualTableNumber, orderNotes);
+    clearCart();
   };
 
-  const totalCartCount = cartItems.reduce((acc, item) => acc + item.quantity, 0);
-  const totalCartPrice = cartItems.reduce(
-    (acc, item) => acc + item.product.price * item.quantity,
-    0
-  );
+  const getCartQty = (productId: string) =>
+    cartItems.find((i) => i.product.id === productId)?.quantity || 0;
 
-  const selectedCategoryName = selectedCategoryId
-    ? categories.find((c) => c.id === selectedCategoryId)?.name || 'Menu Pilihan'
-    : 'Semua Menu';
-
-  const hasActiveFilters = Boolean(selectedCategoryId || searchQuery.trim());
+  const isSearchMode = searchQuery.trim().length > 0;
+  const topSignatureId = featuredProducts[0]?.id || null;
 
   return (
-    <div className="min-h-screen flex flex-col bg-paper-50 text-ink font-sans">
-      {/* Unified Sticky Navigation Header + Underlined Category Rail */}
-      <div className="sticky top-0 z-30">
-        <Header
-          tableNumber={tableNumber}
-          orderType={orderType}
-          onOrderTypeChange={(type) => setOrderType(type)}
-          activeOrderNumber={activeOrder?.orderNumber || null}
-          activeOrderStatus={activeOrder?.orderStatus}
-          onOpenOrderTracking={() => setIsTrackingModalOpen(true)}
-        />
+    <div className="min-h-screen flex flex-col canvas-grain text-arang-900 font-sans">
+      {/* Airy Translucent Top Masthead (Zero Overlap) */}
+      <Header
+        tableNumber={tableNumber}
+        orderType={orderType}
+        onOrderTypeChange={setOrderType}
+        activeOrderNumber={activeOrder?.orderNumber || null}
+        activeOrderStatus={activeOrder?.orderStatus}
+        cartCount={totalCount}
+        cartTotal={totalPrice}
+        pulseCount={pulseCount}
+        onOpenOrderTracking={() => setIsTrackingModalOpen(true)}
+        onOpenCart={() => setIsCartOpen(true)}
+      />
 
+      {/* Compact Food-First Restaurant Ordering Header */}
+      <HeroSection
+        tableNumber={tableNumber}
+        orderType={orderType}
+        featuredProducts={featuredProducts}
+        isLoading={isLoading}
+        getCartQty={getCartQty}
+        onSelectFeatured={(p) => setSelectedProductForModal(p)}
+        onQuickAdd={(p) => addToCart(p, 1, '')}
+        onUpdateQuantity={updateQuantity}
+      />
+
+      {/* Sticky Category Rail (stays pinned at y=64px) */}
+      <div id="menu-catalog" aria-hidden="true" />
+      {categories.length > 0 && (
         <CategoryBar
-          categories={categories}
-          selectedCategoryId={selectedCategoryId}
-          onSelectCategory={(id) => setSelectedCategoryId(id)}
+          categories={
+            filteredSections.length > 0
+              ? filteredSections.map((s) => s.category)
+              : categories
+          }
+          activeCategoryId={activeCategoryId}
+          onSelectCategory={handleSelectCategory}
+          searchQuery={searchQuery}
+          onSearchChange={setSearchQuery}
+          quickFilter={quickFilter}
+          onQuickFilterChange={setQuickFilter}
         />
-      </div>
+      )}
 
-      {/* Main Content */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-32 lg:pb-16 space-y-6 sm:space-y-8">
-        {/* Two-Panel Editorial Culinary Hero */}
-        <HeroSection
-          tableNumber={tableNumber}
-          orderType={orderType}
-          featuredProduct={heroFeaturedProduct}
-          onSelectFeatured={(p) => setSelectedProductForModal(p)}
-        />
-
-        {/* Desktop Split Workspace: Left Menu Catalog + Right Persistent Order Ticket */}
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_380px] gap-6 xl:gap-8 items-start">
-          {/* Left Catalog Workspace */}
-          <div className="space-y-5 min-w-0">
-            {/* Search & Section Toolbar */}
-            <section
-              aria-label="Pencarian Menu"
-              className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3 pb-3 border-b border-paper-200"
+      {/* Full-Width Editorial Menu Workspace (NO Always-Visible Desktop Sidebar) */}
+      <main
+        className={`flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 pt-6 sm:pt-8 ${
+          totalCount > 0 ? 'pb-28' : 'pb-16'
+        }`}
+      >
+        {/* Active Filter Pill Banner */}
+        {quickFilter !== 'all' && !isLoading && (
+          <div className="mb-6 flex items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-nasi-50 border border-nasi-200">
+            <p className="text-xs font-semibold text-arang-700">
+              Menampilkan:{' '}
+              <strong className="text-arang-900">
+                {quickFilter === 'available' ? 'Menu tersedia hari ini' : 'Menu hemat ≤ Rp20.000'}
+              </strong>
+            </p>
+            <button
+              type="button"
+              onClick={() => setQuickFilter('all')}
+              className="inline-flex items-center gap-1 text-xs font-bold text-sambal-600 hover:underline"
             >
-              <div>
-                <h2 className="font-display font-bold text-2xl sm:text-[28px] text-ink tracking-tight leading-none">
-                  {selectedCategoryName}
+              <X className="w-3.5 h-3.5" />
+              <span>Reset filter</span>
+            </button>
+          </div>
+        )}
+
+        <div className="space-y-10 sm:space-y-12">
+          {isLoading ? (
+            <div aria-label="Memuat menu" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div
+                  key={i}
+                  className="rounded-[16px] bg-nasi-50 border border-nasi-200 p-4 flex items-center justify-between gap-4"
+                >
+                  <div className="flex-1 space-y-2.5">
+                    <div className="h-4 w-3/4 rounded-ticket skeleton-sheen" />
+                    <div className="h-3 w-full rounded-ticket skeleton-sheen" />
+                    <div className="h-4 w-20 rounded-ticket skeleton-sheen" />
+                  </div>
+                  <div className="w-[88px] h-[88px] rounded-full skeleton-sheen shrink-0" />
+                </div>
+              ))}
+            </div>
+          ) : loadError ? (
+            <div className="rounded-[20px] bg-nasi-50 border border-nasi-200 shadow-paper p-8 sm:p-12 text-center flex flex-col items-center gap-4">
+              <EmptyPlateIllustration className="w-24 h-24" />
+              <div className="space-y-1.5">
+                <h2 className="font-display text-2xl text-arang-900">
+                  Dapur lagi susah dihubungi
                 </h2>
-                <p className="font-mono text-[11px] text-ink-muted mt-1.5 uppercase tracking-wider">
-                  {isLoadingProducts
-                    ? 'Memuat daftar hidangan...'
-                    : `${products.length} menu tersedia`}
+                <p className="text-xs sm:text-sm text-arang-500 max-w-sm mx-auto leading-relaxed">
+                  {loadError}
                 </p>
               </div>
-
-              <div className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-muted pointer-events-none" />
-                <input
-                  type="text"
-                  placeholder="Cari ayam, minuman, sambal..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Cari menu"
-                  className="w-full min-h-[42px] pl-10 pr-10 py-2 rounded-full border border-paper-200 bg-white text-sm text-ink placeholder:text-ink-light focus:outline-none focus:border-ink transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Hapus pencarian"
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full text-ink-muted hover:text-ink hover:bg-paper-100 flex items-center justify-center transition-colors"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* Menu Grid States */}
-            {isLoadingProducts ? (
-              <div
-                aria-label="Memuat menu"
-                className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5"
+              <button
+                type="button"
+                onClick={reload}
+                className="press-tactile min-h-[44px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-sambal-600 hover:bg-sambal-700 text-nasi-50 text-xs font-bold shadow-press"
               >
-                {Array.from({ length: 6 }).map((_, idx) => (
-                  <div
-                    key={idx}
-                    className="bg-white rounded-2xl border border-paper-200 overflow-hidden flex flex-row sm:flex-col animate-pulse"
-                  >
-                    <div className="flex-1 p-4 space-y-2.5">
-                      <div className="h-3 w-16 rounded bg-paper-100" />
-                      <div className="h-4 w-3/4 rounded bg-paper-200" />
-                      <div className="h-3 w-full rounded bg-paper-100" />
-                      <div className="pt-3 flex items-center justify-between">
-                        <div className="h-4 w-20 rounded bg-paper-200" />
-                        <div className="h-8 w-20 rounded-full bg-paper-100 hidden sm:block" />
-                      </div>
-                    </div>
-                    <div className="w-[104px] h-[104px] m-3.5 sm:m-0 sm:order-first sm:w-full sm:h-44 rounded-xl sm:rounded-none bg-paper-100 shrink-0" />
-                  </div>
-                ))}
-              </div>
-            ) : loadError ? (
-              <div className="bg-white rounded-2xl border border-semantic-error-border p-8 sm:p-10 text-center space-y-4">
-                <div className="w-12 h-12 mx-auto rounded-2xl bg-semantic-error-bg text-semantic-error flex items-center justify-center">
-                  <AlertCircle className="w-6 h-6" />
-                </div>
-                <div className="space-y-1">
-                  <h3 className="font-bold text-base text-ink">Gagal Memuat Menu</h3>
-                  <p className="text-xs sm:text-sm text-ink-muted max-w-sm mx-auto">
-                    {loadError}
-                  </p>
+                <RefreshCw className="w-4 h-4" />
+                <span>Coba lagi</span>
+              </button>
+            </div>
+          ) : isSearchMode ? (
+            <section aria-label="Hasil pencarian" className="space-y-5">
+              <div className="flex items-end justify-between gap-3 pb-3 border-b border-nasi-200">
+                <div>
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-kremes-700">
+                    Hasil Pencarian
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl text-arang-900 mt-0.5">
+                    “{searchQuery.trim()}”
+                  </h2>
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    loadCategories();
-                    loadProducts();
-                  }}
-                  className="min-h-[42px] inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-spice-500 hover:bg-spice-600 text-white text-xs font-bold transition-colors"
+                  onClick={() => setSearchQuery('')}
+                  className="press-tactile inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-nasi-50 border border-nasi-300 text-xs font-bold text-arang-700 hover:text-arang-900"
                 >
-                  <RefreshCw className="w-4 h-4" />
-                  <span>Coba Muat Ulang</span>
+                  <X className="w-3.5 h-3.5" />
+                  <span>Reset</span>
                 </button>
               </div>
-            ) : products.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-paper-200 p-10 sm:p-14 text-center space-y-4">
-                <div className="w-14 h-14 mx-auto rounded-2xl bg-paper-100 border border-paper-200 flex items-center justify-center text-ink-muted">
-                  <UtensilsCrossed className="w-6 h-6" />
+
+              {isSearching ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {Array.from({ length: 3 }).map((_, idx) => (
+                    <div
+                      key={idx}
+                      className="rounded-[16px] bg-nasi-50 border border-nasi-200 p-4 flex items-center justify-between gap-4"
+                    >
+                      <div className="flex-1 space-y-2">
+                        <div className="h-4 w-2/3 rounded-ticket skeleton-sheen" />
+                        <div className="h-4 w-20 rounded-ticket skeleton-sheen" />
+                      </div>
+                      <div className="w-[84px] h-[84px] rounded-full skeleton-sheen shrink-0" />
+                    </div>
+                  ))}
                 </div>
-                <div className="space-y-1">
-                  <h3 className="font-bold text-base text-ink">Tidak ada menu ditemukan</h3>
-                  <p className="text-xs sm:text-sm text-ink-muted max-w-xs mx-auto">
-                    Coba gunakan kata kunci lain atau lihat seluruh kategori menu yang tersedia.
-                  </p>
-                </div>
-                {hasActiveFilters && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedCategoryId(null);
-                      setSearchQuery('');
-                    }}
-                    className="min-h-[40px] inline-flex items-center gap-2 px-4 py-2 rounded-full bg-paper-100 hover:bg-paper-200 text-ink text-xs font-bold border border-paper-200 transition-colors"
-                  >
-                    <span>Tampilkan Semua Menu</span>
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-5">
-                {products.map((product) => {
-                  const inCart = cartItems.find((i) => i.product.id === product.id);
-                  return (
+              ) : filteredSearchResults && filteredSearchResults.length > 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {filteredSearchResults.map((product) => (
                     <ProductCard
                       key={product.id}
                       product={product}
-                      cartQuantity={inCart ? inCart.quantity : 0}
+                      cartQuantity={getCartQty(product.id)}
+                      variant="row"
+                      isTopSignature={product.id === topSignatureId}
                       onSelectProduct={(p) => setSelectedProductForModal(p)}
+                      onQuickAdd={(p) => addToCart(p, 1, '')}
+                      onUpdateQuantity={updateQuantity}
                     />
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="rounded-[20px] bg-nasi-50 border border-nasi-200 p-10 text-center flex flex-col items-center gap-3">
+                  <EmptyPlateIllustration className="w-20 h-20" />
+                  <div className="space-y-1">
+                    <h3 className="font-display text-xl text-arang-900">
+                      Belum ketemu yang itu
+                    </h3>
+                    <p className="text-xs text-arang-500 max-w-xs mx-auto">
+                      Coba cari kata lain seperti ayam, bebek, es teh, atau lihat semua menu dapur.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setQuickFilter('all');
+                    }}
+                    className="press-tactile mt-1 px-4 py-2 rounded-full bg-arang-900 text-nasi-50 text-xs font-bold"
+                  >
+                    Lihat semua menu
+                  </button>
+                </div>
+              )}
+            </section>
+          ) : filteredSections.length === 0 ? (
+            <div className="rounded-[20px] bg-nasi-50 border border-nasi-200 p-10 text-center flex flex-col items-center gap-3">
+              <EmptyPlateIllustration className="w-20 h-20" />
+              <h3 className="font-display text-xl text-arang-900">
+                Belum ada menu untuk filter ini
+              </h3>
+              <button
+                type="button"
+                onClick={() => setQuickFilter('all')}
+                className="press-tactile px-4 py-2 rounded-full bg-arang-900 text-nasi-50 text-xs font-bold"
+              >
+                Tampilkan semua menu
+              </button>
+            </div>
+          ) : (
+            filteredSections.map(({ category, products }, sectionIndex) => {
+              const useTray = isTrayCategory(category.name);
 
-          {/* Desktop Persistent Live Order Ticket */}
-          <div className="hidden lg:block sticky top-[132px]">
-            <CartOrderTicketPanel
-              items={cartItems}
-              orderType={orderType}
-              tableNumber={tableNumber}
-              onUpdateQuantity={handleUpdateQuantity}
-              onRemoveItem={handleRemoveItem}
-              onClearCart={() => setCartItems([])}
-              onCheckout={handleCheckout}
-            />
-          </div>
+              return (
+                <section
+                  key={category.id}
+                  data-section-id={category.id}
+                  ref={(el) => {
+                    sectionRefs.current[category.id] = el;
+                  }}
+                  aria-labelledby={`cat-heading-${category.id}`}
+                  className="space-y-5 scroll-mt-[132px]"
+                >
+                  {/* Section Editorial Header */}
+                  <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2 pb-3 border-b border-nasi-300/70">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] font-bold text-kremes-700 tracking-wider">
+                          {String(sectionIndex + 1).padStart(2, '0')}
+                        </span>
+                        <span className="w-4 h-px bg-kremes-400" aria-hidden="true" />
+                        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-arang-500 tabular-nums">
+                          {products.length} sajian
+                        </span>
+                      </div>
+                      <h2
+                        id={`cat-heading-${category.id}`}
+                        className="font-display text-[28px] sm:text-[34px] leading-[1.08] text-arang-900 mt-1"
+                      >
+                        {category.name}
+                      </h2>
+                    </div>
+                    <p className="text-xs sm:text-[13px] text-arang-500 max-w-md sm:text-right">
+                      {category.description?.trim() || getCategoryKitchenNote(category.name)}
+                    </p>
+                  </div>
+
+                  {/* Full-Width Responsive Culinary Grids */}
+                  {useTray ? (
+                    <div className={getTrayGridColsClass(products.length)}>
+                      {products.map((product) => (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          cartQuantity={getCartQty(product.id)}
+                          variant="tray"
+                          onSelectProduct={(p) => setSelectedProductForModal(p)}
+                          onQuickAdd={(p) => addToCart(p, 1, '')}
+                          onUpdateQuantity={updateQuantity}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className={getMainGridColsClass(products.length)}>
+                      {products.map((product) => (
+                        <ProductCard
+                          key={product.id}
+                          product={product}
+                          cartQuantity={getCartQty(product.id)}
+                          variant="row"
+                          isTopSignature={product.id === topSignatureId}
+                          onSelectProduct={(p) => setSelectedProductForModal(p)}
+                          onQuickAdd={(p) => addToCart(p, 1, '')}
+                          onUpdateQuantity={updateQuantity}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })
+          )}
         </div>
       </main>
 
-      {/* Architectural Store Footer */}
-      <footer className="border-t border-paper-200 bg-white py-6 px-4 text-center">
-        <p className="font-display font-bold text-sm text-ink">
-          AROMA – Ayam Goreng Lengkuas
-        </p>
-        <p className="text-xs text-ink-muted mt-1">
-          Ruko Puri Cempaka Blok R1 No. 10, Panancangan, Cipocok Jaya, Kota Serang, Banten
-        </p>
+      {/* Clean Light Editorial Footer */}
+      <footer className="border-t border-nasi-200 bg-nasi-50 py-8 px-4">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+          <AromaLockup variant="light" size="sm" showSubtitle />
+          <div className="space-y-0.5">
+            <p className="text-xs font-semibold text-arang-700">
+              Ruko Puri Cempaka Blok R1 No. 10, Panancangan, Cipocok Jaya
+            </p>
+            <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-arang-500">
+              Kota Serang, Banten &middot; Goreng Hangat Setiap Hari
+            </p>
+          </div>
+        </div>
       </footer>
 
-      {/* Cart Feedback Toast */}
-      {addedToast && (
-        <div
-          role="status"
-          className={`fixed left-1/2 -translate-x-1/2 z-40 px-4 py-2.5 rounded-full bg-white border border-spice-200 text-ink text-xs font-bold shadow-lg flex items-center gap-2 max-w-[90vw] animate-aroma-sheet ${
-            totalCartCount > 0 ? 'bottom-24 lg:bottom-6' : 'bottom-6'
-          }`}
-        >
-          <CheckCircle2 className="w-4 h-4 text-spice-500 shrink-0" />
-          <span className="truncate">{addedToast}</span>
-        </div>
+      {/* Floating Nota Command Dock (Mobile & Desktop — hidden while drawer is open) */}
+      {!isCartOpen && (
+        <NotaDock
+          items={cartItems}
+          totalCount={totalCount}
+          totalPrice={totalPrice}
+          pulseCount={pulseCount}
+          onOpenNota={() => setIsCartOpen(true)}
+        />
       )}
 
-      {/* Mobile & Tablet Floating Clean Orange Bottom Dock */}
-      {totalCartCount > 0 && (
-        <div className="lg:hidden fixed bottom-4 inset-x-4 max-w-xl mx-auto z-30">
-          <button
-            type="button"
-            onClick={() => setIsCartOpen(true)}
-            className="w-full min-h-[64px] bg-spice-500 hover:bg-spice-600 text-white rounded-2xl px-4 py-3 shadow-dock flex items-center justify-between gap-3 active:scale-[0.99] transition-all"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-white text-spice-600 flex items-center justify-center font-bold text-sm tabular-nums shrink-0">
-                {totalCartCount}
-              </div>
-              <div className="text-left min-w-0">
-                <p className="text-[10px] font-semibold text-spice-100 uppercase tracking-wider whitespace-nowrap">
-                  Tiket Pesanan
-                </p>
-                <p className="font-bold text-base text-white tabular-nums whitespace-nowrap">
-                  {formatRupiah(totalCartPrice)}
-                </p>
-              </div>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 font-bold text-xs bg-white text-spice-600 px-4 py-2.5 rounded-xl shrink-0">
-              <ShoppingBag className="w-4 h-4" />
-              <span>Lihat Pesanan</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </div>
-          </button>
-        </div>
-      )}
-
-      {/* Modals & Drawers */}
+      {/* Dish Detail & Customization Modal */}
       <ProductDetailModal
         product={selectedProductForModal}
+        pairingSuggestions={modalPairingSuggestions}
+        getCartQty={getCartQty}
         onClose={() => setSelectedProductForModal(null)}
-        onAddToCart={handleAddToCart}
+        onAddToCart={addToCart}
       />
 
+      {/* Slide-Over Nota & Checkout Drawer (All Viewports) */}
       <CartDrawer
         isOpen={isCartOpen}
         onClose={() => setIsCartOpen(false)}
         items={cartItems}
+        pairingSuggestions={cartPairingSuggestions}
         orderType={orderType}
+        onOrderTypeChange={setOrderType}
         tableNumber={tableNumber}
-        onUpdateQuantity={handleUpdateQuantity}
-        onRemoveItem={handleRemoveItem}
-        onClearCart={() => setCartItems([])}
+        onQuickAddPairing={(p) => addToCart(p, 1, '')}
+        onUpdateQuantity={updateQuantity}
+        onUpdateNotes={updateItemNotes}
+        onRemoveItem={removeItem}
+        onClearCart={clearCart}
         onCheckout={handleCheckout}
       />
 
-      {isTrackingModalOpen && activeOrder && (
+      {/* Kitchen Ticket Order Tracking & Manual Lookup */}
+      {isTrackingModalOpen && (
         <OrderTrackingModal
           order={activeOrder}
           onClose={() => setIsTrackingModalOpen(false)}
+          onLookupOrder={lookupOrder}
+          onClearActiveOrder={clearActiveOrder}
+          onReorder={(ord) => {
+            const added = reorderFromOrder(ord, allProducts);
+            if (added > 0) setIsCartOpen(true);
+          }}
         />
       )}
     </div>

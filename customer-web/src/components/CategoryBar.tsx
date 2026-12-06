@@ -1,78 +1,253 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Search, X, ChevronRight, SlidersHorizontal } from 'lucide-react';
 import { Category } from '../types';
-import { Utensils, Coffee, Cookie, LayoutGrid } from 'lucide-react';
+
+export type QuickMenuFilter = 'all' | 'available' | 'under20k';
 
 interface CategoryBarProps {
   categories: Category[];
-  selectedCategoryId: string | null;
-  onSelectCategory: (id: string | null) => void;
+  activeCategoryId: string | null;
+  onSelectCategory: (id: string) => void;
+  searchQuery: string;
+  onSearchChange: (q: string) => void;
+  quickFilter: QuickMenuFilter;
+  onQuickFilterChange: (f: QuickMenuFilter) => void;
 }
 
 export const CategoryBar: React.FC<CategoryBarProps> = ({
   categories,
-  selectedCategoryId,
+  activeCategoryId,
   onSelectCategory,
+  searchQuery,
+  onSearchChange,
+  quickFilter,
+  onQuickFilterChange,
 }) => {
-  const getCategoryIcon = (name: string) => {
-    const lower = name.toLowerCase();
-    if (lower.includes('minum')) return <Coffee className="w-3.5 h-3.5 shrink-0" />;
-    if (lower.includes('tambahan') || lower.includes('camilan') || lower.includes('dessert')) {
-      return <Cookie className="w-3.5 h-3.5 shrink-0" />;
-    }
-    return <Utensils className="w-3.5 h-3.5 shrink-0" />;
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const railRef = useRef<HTMLDivElement>(null);
+  const mobileInputRef = useRef<HTMLInputElement>(null);
+
+  const checkOverflow = () => {
+    const el = railRef.current;
+    if (!el) return;
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 8);
   };
+
+  useEffect(() => {
+    checkOverflow();
+    window.addEventListener('resize', checkOverflow);
+    return () => window.removeEventListener('resize', checkOverflow);
+  }, [categories]);
+
+  useEffect(() => {
+    if (!activeCategoryId || !railRef.current) return;
+    const activeBtn = railRef.current.querySelector<HTMLButtonElement>(
+      `[data-cat-tab="${activeCategoryId}"]`
+    );
+    if (activeBtn) {
+      activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'nearest', block: 'nearest' });
+    }
+  }, [activeCategoryId]);
+
+  useEffect(() => {
+    if (mobileSearchOpen) {
+      mobileInputRef.current?.focus();
+    }
+  }, [mobileSearchOpen]);
+
+  const showMobileSearch = mobileSearchOpen || searchQuery.trim().length > 0;
 
   return (
     <nav
-      aria-label="Kategori Menu"
-      className="bg-white/95 backdrop-blur-md border-b border-paper-200"
+      aria-label="Navigasi kategori dan pencarian menu"
+      className="sticky top-[64px] z-30 bg-nasi-100/95 backdrop-blur-md border-y border-nasi-200"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 sm:gap-5 overflow-x-auto no-scrollbar">
-        <button
-          type="button"
-          onClick={() => onSelectCategory(null)}
-          aria-pressed={selectedCategoryId === null}
-          className={`min-h-[46px] inline-flex items-center gap-2 px-1 py-2.5 text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors shrink-0 ${
-            selectedCategoryId === null
-              ? 'border-spice-500 text-spice-600 font-bold'
-              : 'border-transparent text-ink-muted font-medium hover:text-spice-600'
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-[54px] flex items-center justify-between gap-3">
+        {/* Mobile Expanded Search View */}
+        {showMobileSearch ? (
+          <div className="flex md:hidden flex-1 items-center gap-2">
+            <Search className="w-4 h-4 text-arang-500 shrink-0" />
+            <input
+              ref={mobileInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Cari ayam lengkuas, bebek, es teh..."
+              aria-label="Cari menu"
+              className="flex-1 bg-transparent text-sm text-arang-900 placeholder:text-arang-500 focus:outline-none py-2"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                onSearchChange('');
+                setMobileSearchOpen(false);
+              }}
+              aria-label="Tutup pencarian"
+              className="w-9 h-9 rounded-full hover:bg-nasi-200 text-arang-700 flex items-center justify-center shrink-0"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        ) : null}
+
+        {/* Category Tabs Rail (Hidden on mobile only when search is expanded) */}
+        <div
+          className={`relative flex-1 min-w-0 items-center ${
+            showMobileSearch ? 'hidden md:flex' : 'flex'
           }`}
         >
-          <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
-          <span>Semua Menu</span>
-        </button>
-
-        {categories.map((cat) => {
-          const isSelected = selectedCategoryId === cat.id;
-          const productCount = cat._count?.products;
-          return (
-            <button
-              key={cat.id}
-              type="button"
-              onClick={() => onSelectCategory(cat.id)}
-              aria-pressed={isSelected}
-              className={`min-h-[46px] inline-flex items-center gap-1.5 px-1 py-2.5 text-xs sm:text-[13px] whitespace-nowrap border-b-2 transition-colors shrink-0 ${
-                isSelected
-                  ? 'border-spice-500 text-spice-600 font-bold'
-                  : 'border-transparent text-ink-muted font-medium hover:text-spice-600'
-              }`}
-            >
-              {getCategoryIcon(cat.name)}
-              <span>{cat.name}</span>
-              {typeof productCount === 'number' && productCount > 0 && (
-                <span
-                  className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded-full ${
-                    isSelected
-                      ? 'bg-spice-50 text-spice-600'
-                      : 'bg-paper-100 text-ink-muted'
+          <div
+            ref={railRef}
+            onScroll={checkOverflow}
+            className={`flex items-center gap-1 sm:gap-2 overflow-x-auto no-scrollbar pr-8 ${
+              canScrollRight ? 'rail-fade-mask' : ''
+            }`}
+          >
+            {categories.map((cat, idx) => {
+              const isActive = activeCategoryId === cat.id && !searchQuery.trim();
+              const count = cat._count?.products;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  data-cat-tab={cat.id}
+                  onClick={() => {
+                    if (searchQuery.trim()) onSearchChange('');
+                    onSelectCategory(cat.id);
+                  }}
+                  aria-current={isActive ? 'true' : undefined}
+                  className={`relative h-[54px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 whitespace-nowrap text-xs sm:text-[13px] transition-colors shrink-0 ${
+                    isActive
+                      ? 'text-arang-900 font-bold'
+                      : 'text-arang-500 font-medium hover:text-arang-900'
                   }`}
                 >
-                  {productCount}
-                </span>
-              )}
+                  <span className="font-mono text-[10px] text-kremes-700 font-semibold">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <span>{cat.name}</span>
+                  {typeof count === 'number' && count > 0 && (
+                    <span
+                      className={`font-mono text-[10px] tabular-nums ${
+                        isActive ? 'text-sambal-600 font-bold' : 'text-arang-400'
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
+
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-0 inset-x-2 h-[2.5px] rounded-t-full transition-all duration-200 ${
+                      isActive ? 'bg-sambal-600 opacity-100' : 'bg-transparent opacity-0'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {canScrollRight && (
+            <button
+              type="button"
+              onClick={() => railRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+              aria-label="Geser kategori ke kanan"
+              className="absolute right-0 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-nasi-50 border border-nasi-300 text-arang-700 flex items-center justify-center shadow-sm"
+            >
+              <ChevronRight className="w-3.5 h-3.5" />
             </button>
-          );
-        })}
+          )}
+        </div>
+
+        {/* Right Controls: Quick Filters + Always-ready Desktop Search / Mobile Search Button */}
+        <div
+          className={`items-center gap-2 shrink-0 ${
+            showMobileSearch ? 'hidden md:flex' : 'flex'
+          }`}
+        >
+          {/* Quick Filter Chips (Desktop) */}
+          <div className="hidden lg:flex items-center gap-1.5 pr-1">
+            <button
+              type="button"
+              onClick={() =>
+                onQuickFilterChange(quickFilter === 'available' ? 'all' : 'available')
+              }
+              aria-pressed={quickFilter === 'available'}
+              className={`h-[34px] px-3 rounded-full text-[11px] font-bold border transition-colors ${
+                quickFilter === 'available'
+                  ? 'bg-arang-900 text-nasi-50 border-arang-900'
+                  : 'bg-nasi-50 text-arang-700 border-nasi-200 hover:border-nasi-300'
+              }`}
+            >
+              Tersedia saja
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onQuickFilterChange(quickFilter === 'under20k' ? 'all' : 'under20k')
+              }
+              aria-pressed={quickFilter === 'under20k'}
+              className={`h-[34px] px-3 rounded-full text-[11px] font-bold border transition-colors ${
+                quickFilter === 'under20k'
+                  ? 'bg-arang-900 text-nasi-50 border-arang-900'
+                  : 'bg-nasi-50 text-arang-700 border-nasi-200 hover:border-nasi-300'
+              }`}
+            >
+              &le; Rp20rb
+            </button>
+          </div>
+
+          {/* Mobile Quick Filter Toggle (Available Only) */}
+          <button
+            type="button"
+            onClick={() =>
+              onQuickFilterChange(quickFilter === 'available' ? 'all' : 'available')
+            }
+            aria-label="Filter menu tersedia"
+            aria-pressed={quickFilter === 'available'}
+            className={`lg:hidden w-[36px] h-[36px] rounded-full border flex items-center justify-center transition-colors ${
+              quickFilter !== 'all'
+                ? 'bg-arang-900 text-kremes-400 border-arang-900'
+                : 'bg-nasi-50 text-arang-700 border-nasi-200'
+            }`}
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Desktop Inline Search Field */}
+          <div className="hidden md:flex items-center gap-2 h-[36px] w-[220px] xl:w-[250px] px-3 rounded-full bg-nasi-50 border border-nasi-200 focus-within:border-arang-900 transition-colors">
+            <Search className="w-3.5 h-3.5 text-arang-500 shrink-0" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => onSearchChange(e.target.value)}
+              placeholder="Cari menu..."
+              aria-label="Cari menu"
+              className="w-full bg-transparent text-xs text-arang-900 placeholder:text-arang-500 focus:outline-none"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Hapus pencarian"
+                className="text-arang-500 hover:text-arang-900"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          {/* Mobile Search Icon Button */}
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(true)}
+            aria-label="Cari menu"
+            className="md:hidden press-tactile w-[36px] h-[36px] rounded-full bg-nasi-50 hover:bg-nasi-200/70 border border-nasi-200 text-arang-700 flex items-center justify-center shrink-0"
+          >
+            <Search className="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </nav>
   );

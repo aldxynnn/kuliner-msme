@@ -12,7 +12,7 @@ val localProps = Properties().apply {
     }
 }
 
-val prodApiBaseUrl = "https://aroma-backend-15717.containers.snapdeploy.app/api/"
+val prodApiBaseUrl = "https://kuliner-msme-production.up.railway.app/api/"
 
 val debugApiBaseUrl: String = (
     project.findProperty("aroma.apiBaseUrl") as? String
@@ -46,7 +46,7 @@ android {
             buildConfigField(
                 "String",
                 "API_BASE_URL",
-                "\"https://aroma-backend-15717.containers.snapdeploy.app/api/\""
+                "\"https://kuliner-msme-production.up.railway.app/api/\""
             )
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

@@ -3,13 +3,14 @@
 @tailwind utilities;
 
 :root {
-  --aroma-paper: #F8F9FA;
-  --aroma-stone: #F3F4F6;
-  --aroma-surface: #FFFFFF;
-  --aroma-ink: #1F2937;
-  --aroma-spice: #EA580C;
-  --aroma-pandan: #15803D;
-  --aroma-border: #E5E7EB;
+  --tampah-arang: #1B1411;
+  --tampah-nasi: #F4ECDD;
+  --tampah-paper: #FBF7EF;
+  --tampah-sambal: #C2361F;
+  --tampah-kremes: #E2A03A;
+  --tampah-daun: #2F6B3E;
+  --tampah-blirik: #1F4A52;
+  --tampah-cabai: #7E1A10;
 }
 
 @layer base {
@@ -17,28 +18,132 @@
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    background-color: var(--tampah-nasi);
   }
 
   html,
   body {
     overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
-    background-color: var(--aroma-paper);
-    color: var(--aroma-ink);
+    background-color: var(--tampah-nasi);
+    color: var(--tampah-arang);
   }
 }
 
-@layer utilities {
-  .tabular-nums {
-    font-variant-numeric: tabular-nums;
-  }
+/* Subtle paper speckle grain on the warm rice-cream canvas (<=3% opacity) */
+.canvas-grain {
+  background-color: #F4ECDD;
+  background-image: radial-gradient(rgba(27, 20, 17, 0.04) 0.7px, transparent 0.7px);
+  background-size: 16px 16px;
+}
 
-  .receipt-edge {
-    border-top: 1px dashed #E5E7EB;
+/* Tactile press feel: "pressed into the table" */
+.press-tactile {
+  transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 140ms ease, background-color 140ms ease;
+}
+.press-tactile:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* Tabular numerals for prices, codes, and counters */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Ticket perforated horizontal rule */
+.perforation-line {
+  background-image: linear-gradient(to right, #D3C3A5 50%, transparent 50%);
+  background-position: top;
+  background-size: 8px 1px;
+  background-repeat: repeat-x;
+  height: 1px;
+}
+
+/* Horizontal scroll fade mask for the category rail */
+.rail-fade-mask {
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 28px), transparent 100%);
+}
+
+/* Oil-sheen warm skeleton sweep (no cold gray pulse) */
+@keyframes oilSheen {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
   }
 }
 
-@keyframes aromaFadeIn {
+.skeleton-sheen {
+  background: linear-gradient(90deg, #EDE3D0 0%, #FAF3E5 48%, #EDE3D0 100%);
+  background-size: 200% 100%;
+  animation: oilSheen 1.6s ease-in-out infinite;
+}
+
+/* DESIS MOTION LANGUAGE */
+@keyframes steamRise {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scaleX(0.9);
+  }
+  30% {
+    opacity: 0.65;
+  }
+  75% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-22px) scaleX(1.12);
+  }
+}
+
+.animate-steam-1 {
+  animation: steamRise 3.8s ease-in-out infinite;
+}
+.animate-steam-2 {
+  animation: steamRise 4.2s ease-in-out 1.1s infinite;
+}
+.animate-steam-3 {
+  animation: steamRise 3.5s ease-in-out 2.1s infinite;
+}
+
+@keyframes kremesPop {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx), var(--ty)) scale(0.35) rotate(var(--rot));
+  }
+}
+
+.animate-kremes-particle {
+  animation: kremesPop 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes flipDigit {
+  0% {
+    transform: translateY(-45%) scaleY(0.6);
+    opacity: 0.25;
+  }
+  65% {
+    transform: translateY(8%) scaleY(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scaleY(1);
+    opacity: 1;
+  }
+}
+
+.animate-split-flap {
+  animation: flipDigit 260ms cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+@keyframes desisFadeIn {
   from {
     opacity: 0;
   }
@@ -47,32 +152,19 @@
   }
 }
 
-@keyframes aromaSlideUp {
+@keyframes desisSheetUp {
   from {
-    opacity: 0;
-    transform: translateY(14px);
+    transform: translateY(24px);
   }
   to {
-    opacity: 1;
     transform: translateY(0);
   }
 }
 
-@keyframes aromaSlideRight {
-  from {
-    opacity: 0.4;
-    transform: translateX(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes aromaScaleIn {
+@keyframes desisDialogIn {
   from {
     opacity: 0;
-    transform: scale(0.97) translateY(8px);
+    transform: scale(0.96) translateY(10px);
   }
   to {
     opacity: 1;
@@ -80,20 +172,60 @@
   }
 }
 
-.animate-aroma-fade {
-  animation: aromaFadeIn 180ms ease-out both;
+@keyframes desisDockRise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
-.animate-aroma-sheet {
-  animation: aromaSlideUp 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes oilRipple {
+  0% {
+    box-shadow: 0 0 0 0 rgba(194, 54, 31, 0.45);
+  }
+  70% {
+    box-shadow: 0 0 0 8px rgba(194, 54, 31, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(194, 54, 31, 0);
+  }
 }
 
-.animate-aroma-drawer {
-  animation: aromaSlideRight 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+@keyframes desisDrawerRight {
+  from {
+    transform: translateX(28px);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 
-.animate-aroma-modal {
-  animation: aromaScaleIn 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+.animate-desis-fade {
+  animation: desisFadeIn 180ms ease-out both;
+}
+
+.animate-desis-sheet {
+  animation: desisSheetUp 260ms cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+.animate-desis-drawer-right {
+  animation: desisDrawerRight 240ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+.animate-desis-dialog {
+  animation: desisDialogIn 220ms cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+.animate-desis-dock {
+  animation: desisDockRise 260ms cubic-bezier(0.2, 0.9, 0.25, 1.12) both;
+}
+
+.animate-oil-ripple {
+  animation: oilRipple 2s ease-out infinite;
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -103,4 +235,32 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-steam-1,
+  .animate-steam-2,
+  .animate-steam-3,
+  .animate-kremes-particle,
+  .animate-split-flap,
+  .animate-desis-fade,
+  .animate-desis-sheet,
+  .animate-desis-dialog,
+  .animate-desis-dock,
+  .animate-oil-ripple,
+  .skeleton-sheen {
+    animation: none !important;
+  }
+  .press-tactile:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .canvas-grain {
+    background-image: none;
+  }
 }

@@ -9,30 +9,32 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val LightColorScheme = lightColorScheme(
-    primary = AromaTerracotta,
-    onPrimary = AromaSurface,
-    primaryContainer = AromaTerracottaSoft,
-    onPrimaryContainer = AromaTerracottaDark,
-    secondary = AromaTerracotta,
-    onSecondary = AromaSurface,
-    secondaryContainer = AromaTerracottaSoft,
-    onSecondaryContainer = AromaTerracottaDark,
-    tertiary = AromaSuccess,
-    onTertiary = AromaSurface,
-    background = AromaCream,
-    onBackground = AromaCharcoal,
-    surface = AromaSurface,
-    surfaceTint = AromaSurface,
-    onSurface = AromaCharcoal,
-    surfaceVariant = AromaCreamSoft,
-    onSurfaceVariant = AromaTextSecondary,
-    outline = AromaBorder,
-    outlineVariant = AromaDivider,
-    error = AromaError,
-    onError = AromaSurface,
-    errorContainer = AromaErrorSoft,
-    onErrorContainer = AromaError
+private val TampahDaylightColorScheme = lightColorScheme(
+    primary = Sambal600,
+    onPrimary = PlateWhite,
+    primaryContainer = Sambal50,
+    onPrimaryContainer = Sambal700,
+    secondary = Arang900,
+    onSecondary = PlateWhite,
+    secondaryContainer = Nasi100,
+    onSecondaryContainer = Arang900,
+    tertiary = Daun600,
+    onTertiary = PlateWhite,
+    tertiaryContainer = Daun100,
+    onTertiaryContainer = Daun700,
+    background = Nasi100,
+    onBackground = Arang900,
+    surface = PlateWhite,
+    surfaceTint = PlateWhite,
+    onSurface = Arang900,
+    surfaceVariant = Nasi50,
+    onSurfaceVariant = Arang700,
+    outline = Nasi300,
+    outlineVariant = Nasi200,
+    error = Cabai800,
+    onError = PlateWhite,
+    errorContainer = Cabai100,
+    onErrorContainer = Cabai800
 )
 
 @Composable
@@ -43,14 +45,18 @@ fun KulinerAdminTheme(content: @Composable () -> Unit) {
             val window = (view.context as? Activity)?.window
             if (window != null) {
                 @Suppress("DEPRECATION")
-                window.statusBarColor = AromaSurface.toArgb()
-                WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = true
+                window.statusBarColor = PlateWhite.toArgb()
+                @Suppress("DEPRECATION")
+                window.navigationBarColor = PlateWhite.toArgb()
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = true
+                controller.isAppearanceLightNavigationBars = true
             }
         }
     }
 
     MaterialTheme(
-        colorScheme = LightColorScheme,
+        colorScheme = TampahDaylightColorScheme,
         typography = Typography,
         content = content
     )

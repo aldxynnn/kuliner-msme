@@ -1,32 +1,25 @@
 package com.kuliner.msme.admin.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Storefront
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -35,11 +28,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.R
 import com.kuliner.msme.admin.data.api.RetrofitClient
 import com.kuliner.msme.admin.data.api.TokenManager
 import com.kuliner.msme.admin.data.model.LoginRequest
-import com.kuliner.msme.admin.ui.components.AromaFeedbackBanner
+import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -61,10 +53,9 @@ fun LoginScreen(
 
     fun handleLogin() {
         if (email.isBlank() || password.isBlank()) {
-            errorMessage = "Email dan password wajib diisi."
+            errorMessage = "Email dan kata sandi wajib diisi."
             return
         }
-
         if (isLoading) return
 
         errorMessage = null
@@ -84,150 +75,96 @@ fun LoginScreen(
                     tokenManager.saveUserEmail(body.user.email)
                     onLoginSuccess()
                 } else {
-                    errorMessage = "Email atau password tidak sesuai."
+                    errorMessage = "Email atau kata sandi belum cocok."
                 }
             } catch (e: Exception) {
-                errorMessage = "Tidak dapat terhubung ke server. Periksa koneksi Anda."
+                errorMessage = "Tidak bisa terhubung ke server. Cek koneksi internet dulu."
             } finally {
                 isLoading = false
             }
         }
     }
 
-    val loginFieldColors = OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = AromaSurface,
-        unfocusedContainerColor = AromaCream,
-        focusedBorderColor = AromaTerracotta,
-        unfocusedBorderColor = AromaBorder,
-        focusedTextColor = AromaCharcoal,
-        unfocusedTextColor = AromaCharcoal,
-        cursorColor = AromaTerracotta,
-        focusedLeadingIconColor = AromaTerracotta,
-        unfocusedLeadingIconColor = AromaTextMuted
-    )
-
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaSurface)
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
+            .background(Nasi100)
     ) {
-        // Subtle Top Brand Accent Strip
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .background(AromaTerracotta)
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .imePadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 28.dp, vertical = 24.dp),
+                .padding(horizontal = 24.dp, vertical = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
+            // Bright Editorial Brand Header
             Column(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 20.dp, bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Spacer(Modifier.height(20.dp))
-
-                // Centered Brand Identity Block
-                Surface(
-                    modifier = Modifier.size(76.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = AromaTerracottaSoft,
-                    border = BorderStroke(1.5.dp, AromaTerracottaBorder)
-                ) {
-                    Box(
-                        modifier = Modifier.padding(4.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.logo_aroma),
-                            contentDescription = "Logo AROMA",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(18.dp))
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(16.dp))
-
+                AromaBrandMark(variant = BrandVariant.LIGHT, size = 62.dp)
+                Spacer(Modifier.height(12.dp))
                 Text(
-                    text = "AROMA",
+                    text = "Aroma",
                     style = AromaBrandSerifStyle,
-                    fontSize = 30.sp,
-                    color = AromaTerracotta,
-                    letterSpacing = 0.5.sp
+                    fontSize = 38.sp,
+                    color = Arang900
                 )
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Ayam Goreng Lengkuas",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = AromaTextSecondary
+                    text = "AYAM GORENG LENGKUAS · POS",
+                    style = AromaType.overline,
+                    color = Arang500,
+                    textAlign = TextAlign.Center
                 )
+            }
 
-                Spacer(Modifier.height(10.dp))
-
-                Surface(
-                    shape = CircleShape,
-                    color = AromaTerracottaSoft,
-                    border = BorderStroke(1.dp, AromaTerracottaBorder)
+            // Crisp White Paper Sign-In Sheet
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 440.dp),
+                shape = AromaShapes.Panel,
+                color = PlateWhite,
+                border = BorderStroke(1.dp, Nasi200)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 26.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Storefront,
-                            contentDescription = null,
-                            tint = AromaTerracotta,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = "Kasir & Manajemen POS",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AromaTerracotta
-                        )
-                    }
-                }
-
-                Spacer(Modifier.height(32.dp))
-                HorizontalDivider(color = AromaDivider, thickness = 1.dp)
-                Spacer(Modifier.height(26.dp))
-
-                // Direct Clean Sign-In Form (Zero card-inside-card clutter)
-                Column(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = "Masuk Shift Operasional",
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = AromaCharcoal
+                        text = "MASUK SHIFT",
+                        style = AromaType.overline,
+                        color = Sambal600
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Masukkan akun kasir atau pemilik resto untuk mulai melayani.",
-                        fontSize = 13.sp,
-                        color = AromaTextMuted,
-                        lineHeight = 19.sp
+                        text = "Buka terminal kasir",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Arang900
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Gunakan akun kasir atau pemilik untuk mengelola pesanan dapur dan pembayaran.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Arang500,
+                        lineHeight = 18.sp
                     )
 
                     Spacer(Modifier.height(22.dp))
 
                     Text(
                         text = "Email",
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = AromaCharcoal
+                        color = Arang900
                     )
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
@@ -236,37 +173,31 @@ fun LoginScreen(
                             email = it
                             errorMessage = null
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 54.dp),
                         placeholder = {
-                            Text(
-                                "contoh@kuliner.com",
-                                fontSize = 14.sp,
-                                color = AromaTextMuted
-                            )
+                            Text("kasir@aroma.id", style = MaterialTheme.typography.bodyMedium, color = Arang400)
                         },
                         leadingIcon = {
-                            Icon(
-                                Icons.Default.Email,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Outlined.Email, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AromaShapes.Ticket,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Email,
                             imeAction = ImeAction.Next
                         ),
-                        colors = loginFieldColors
+                        colors = aromaTextFieldColors()
                     )
 
                     Spacer(Modifier.height(16.dp))
 
                     Text(
-                        text = "Password",
-                        fontSize = 12.sp,
+                        text = "Kata sandi",
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = AromaCharcoal
+                        color = Arang900
                     )
                     Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
@@ -275,36 +206,25 @@ fun LoginScreen(
                             password = it
                             errorMessage = null
                         },
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 54.dp),
                         placeholder = {
-                            Text(
-                                "Masukkan password",
-                                fontSize = 14.sp,
-                                color = AromaTextMuted
-                            )
+                            Text("Masukkan kata sandi", style = MaterialTheme.typography.bodyMedium, color = Arang400)
                         },
                         leadingIcon = {
-                            Icon(
-                                Icons.Default.Lock,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
+                            Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                         },
                         trailingIcon = {
-                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                            IconButton(
+                                onClick = { passwordVisible = !passwordVisible },
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 Icon(
-                                    imageVector = if (passwordVisible) {
-                                        Icons.Default.VisibilityOff
-                                    } else {
-                                        Icons.Default.Visibility
-                                    },
-                                    contentDescription = if (passwordVisible) {
-                                        "Sembunyikan password"
-                                    } else {
-                                        "Tampilkan password"
-                                    },
-                                    tint = AromaTextMuted,
-                                    modifier = Modifier.size(18.dp)
+                                    imageVector = if (passwordVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    contentDescription = if (passwordVisible) "Sembunyikan sandi" else "Tampilkan sandi",
+                                    tint = Arang500,
+                                    modifier = Modifier.size(20.dp)
                                 )
                             }
                         },
@@ -314,50 +234,46 @@ fun LoginScreen(
                             PasswordVisualTransformation()
                         },
                         singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = AromaShapes.Ticket,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
                         ),
-                        keyboardActions = KeyboardActions(
-                            onDone = { handleLogin() }
-                        ),
-                        colors = loginFieldColors
+                        keyboardActions = KeyboardActions(onDone = { handleLogin() }),
+                        colors = aromaTextFieldColors()
                     )
 
                     if (errorMessage != null) {
                         Spacer(Modifier.height(16.dp))
-                        AromaFeedbackBanner(
-                            message = errorMessage!!,
-                            isError = true
-                        )
+                        AromaFeedbackBanner(message = errorMessage!!, isError = true)
                     }
 
-                    Spacer(Modifier.height(26.dp))
+                    Spacer(Modifier.height(24.dp))
 
                     Button(
                         onClick = { handleLogin() },
                         enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
-                        shape = RoundedCornerShape(14.dp),
+                            .height(AromaDimens.PrimaryCtaHeight),
+                        shape = AromaShapes.Pill,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AromaTerracotta,
-                            contentColor = AromaSurface,
-                            disabledContainerColor = AromaTerracotta.copy(alpha = 0.55f)
+                            containerColor = Sambal600,
+                            contentColor = PlateWhite,
+                            disabledContainerColor = Sambal600.copy(alpha = 0.5f)
                         ),
                         elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = AromaSurface,
+                                color = PlateWhite,
                                 strokeWidth = 2.dp
                             )
                         } else {
                             Text(
-                                text = "Masuk ke Kasir",
+                                text = "Mulai shift",
+                                fontFamily = PlusJakartaFontFamily,
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold
                             )
@@ -372,20 +288,14 @@ fun LoginScreen(
                 }
             }
 
-            // Minimal Store Location Footer
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 28.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "Ruko Puri Cempaka · Kota Serang, Banten",
-                    fontSize = 11.sp,
-                    color = AromaTextMuted,
-                    textAlign = TextAlign.Center
-                )
-            }
+            // Location Footnote
+            Text(
+                text = "RUKO PURI CEMPAKA · KOTA SERANG, BANTEN",
+                style = AromaType.overline,
+                color = Arang400,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 24.dp)
+            )
         }
     }
 }

@@ -6,18 +6,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Category
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -47,17 +46,14 @@ fun CategoriesScreen() {
                 if (res.isSuccessful && res.body() != null) {
                     categories = res.body()!!
                 }
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        loadData()
-    }
+    LaunchedEffect(Unit) { loadData() }
 
     fun handleDelete(id: String) {
         scope.launch {
@@ -65,7 +61,7 @@ fun CategoriesScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.deleteCategory(id)
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Kategori berhasil dihapus", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Kategori dihapus", Toast.LENGTH_SHORT).show()
                     loadData()
                 } else {
                     val err = res.errorBody()?.string() ?: res.message()
@@ -80,7 +76,7 @@ fun CategoriesScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
         Column(
             modifier = Modifier
@@ -88,32 +84,34 @@ fun CategoriesScreen() {
                 .padding(bottom = 76.dp)
         ) {
             if (isLoading) {
-                AromaLoadingState(message = "Memuat daftar kategori...")
+                AromaLoadingState(message = "Memuat kategori menu...")
             } else if (categories.isEmpty()) {
                 AromaEmptyState(
-                    icon = Icons.Default.Category,
-                    title = "Belum ada kategori menu",
-                    subtitle = "Buat kategori seperti Makanan, Minuman, atau Tambahan untuk merapikan katalog."
+                    icon = Icons.Outlined.Category,
+                    title = "Belum ada kategori",
+                    subtitle = "Susun kategori seperti Makanan, Minuman, dan Tambahan agar menu mudah dipindai."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     item {
                         AromaSectionHeader(
-                            overline = "Struktur Katalog",
-                            title = "${categories.size} Kategori Menu",
-                            subtitle = "Urutan kelompok hidangan di aplikasi"
+                            overline = "STRUKTUR MENU",
+                            title = "${categories.size} Kategori aktif",
+                            subtitle = "Kelompok hidangan di kasir dan web pelanggan"
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(Modifier.height(4.dp))
                     }
 
-                    itemsIndexed(categories) { idx, category ->
+                    itemsIndexed(categories, key = { _, c -> c.id }) { idx, category ->
                         AromaCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 12.dp
+                            containerColor = PlateWhite,
+                            borderColor = Nasi200,
+                            cornerRadius = 14.dp
                         ) {
                             Row(
                                 modifier = Modifier
@@ -123,50 +121,47 @@ fun CategoriesScreen() {
                             ) {
                                 Surface(
                                     modifier = Modifier.size(40.dp),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = AromaTerracottaSoft,
-                                    border = BorderStroke(1.dp, AromaTerracottaBorder)
+                                    shape = CircleShape,
+                                    color = Sambal50,
+                                    border = BorderStroke(1.dp, Sambal200)
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         Text(
                                             text = (idx + 1).toString().padStart(2, '0'),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AromaTerracotta
+                                            style = AromaType.qty,
+                                            color = Sambal600
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(Modifier.width(12.dp))
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = category.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
-                                        color = AromaCharcoal
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = Arang900
                                     )
                                     if (!category.description.isNullOrBlank()) {
-                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Spacer(Modifier.height(2.dp))
                                         Text(
                                             text = category.description,
-                                            fontSize = 12.sp,
-                                            color = AromaTextMuted
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = Arang500
                                         )
                                     }
                                     if (category.count != null) {
-                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Spacer(Modifier.height(6.dp))
                                         AromaTag(
-                                            label = "${category.count.products} Produk Menu",
-                                            backgroundColor = AromaTerracottaSoft,
-                                            textColor = AromaTerracotta,
-                                            borderColor = AromaTerracottaBorder
+                                            label = "${category.count.products} SAJIAN",
+                                            backgroundColor = Nasi50,
+                                            textColor = Arang700,
+                                            borderColor = Nasi200
                                         )
                                     }
                                 }
 
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(Modifier.width(8.dp))
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Surface(
@@ -175,33 +170,23 @@ fun CategoriesScreen() {
                                             isDialogVisible = true
                                         },
                                         modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AromaCreamSoft,
-                                        border = BorderStroke(1.dp, AromaBorder)
+                                        shape = CircleShape,
+                                        color = Nasi50,
+                                        border = BorderStroke(1.dp, Nasi200)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Default.Edit,
-                                                contentDescription = "Edit",
-                                                tint = AromaCharcoal,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Icon(Icons.Default.Edit, contentDescription = "Edit", tint = Arang700, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                     Surface(
                                         onClick = { handleDelete(category.id) },
                                         modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AromaErrorSoft,
-                                        border = BorderStroke(1.dp, AromaErrorBorder)
+                                        shape = CircleShape,
+                                        color = Cabai100,
+                                        border = BorderStroke(1.dp, Cabai200)
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Hapus",
-                                                tint = AromaError,
-                                                modifier = Modifier.size(16.dp)
-                                            )
+                                            Icon(Icons.Default.DeleteOutline, contentDescription = "Hapus", tint = Cabai800, modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -212,7 +197,6 @@ fun CategoriesScreen() {
             }
         }
 
-        // Bottom Primary Button
         Button(
             onClick = {
                 editingCategory = null
@@ -221,18 +205,15 @@ fun CategoriesScreen() {
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AromaTerracotta,
-                contentColor = AromaSurface
-            ),
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .height(AromaDimens.PrimaryCtaHeight),
+            shape = AromaShapes.Pill,
+            colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Tambah Kategori Baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("Tambah kategori baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 
@@ -242,13 +223,13 @@ fun CategoriesScreen() {
 
         AlertDialog(
             onDismissRequest = { isDialogVisible = false },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(18.dp),
+            containerColor = PlateWhite,
+            shape = AromaShapes.Panel,
             title = {
                 Text(
-                    text = if (editingCategory != null) "Edit Kategori" else "Tambah Kategori Baru",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AromaCharcoal
+                    text = if (editingCategory != null) "Edit kategori" else "Tambah kategori baru",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Arang900
                 )
             },
             text = {
@@ -256,19 +237,19 @@ fun CategoriesScreen() {
                     OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text("Nama Kategori") },
+                        label = { Text("Nama kategori") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AromaShapes.Ticket,
                         colors = aromaTextFieldColors()
                     )
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
-                        label = { Text("Deskripsi (Opsional)") },
+                        label = { Text("Catatan singkat (opsional)") },
                         maxLines = 3,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
+                        shape = AromaShapes.Ticket,
                         colors = aromaTextFieldColors()
                     )
                 }
@@ -286,7 +267,7 @@ fun CategoriesScreen() {
                                     api.createCategory(req)
                                 }
                                 if (res.isSuccessful) {
-                                    Toast.makeText(context, "Kategori berhasil disimpan", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Kategori disimpan", Toast.LENGTH_SHORT).show()
                                     isDialogVisible = false
                                     loadData()
                                 } else {
@@ -295,15 +276,15 @@ fun CategoriesScreen() {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite)
                 ) {
                     Text("Simpan", fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { isDialogVisible = false }) {
-                    Text("Batal", fontWeight = FontWeight.Bold, color = AromaTextSecondary)
+                    Text("Batal", fontWeight = FontWeight.Bold, color = Arang700)
                 }
             }
         )

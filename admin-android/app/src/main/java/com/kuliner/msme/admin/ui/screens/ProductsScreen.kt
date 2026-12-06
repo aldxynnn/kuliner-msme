@@ -13,25 +13,22 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.RestaurantMenu
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.kuliner.msme.admin.data.api.RetrofitClient
 import com.kuliner.msme.admin.data.model.*
 import com.kuliner.msme.admin.ui.components.*
@@ -52,9 +49,10 @@ fun ProductsScreen() {
     var products by remember { mutableStateOf<List<Product>>(emptyList()) }
     var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
+    var searchQuery by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(true) }
 
-    var isDialogVisible by remember { mutableStateOf(false) }
+    var isSheetVisible by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var isSortingMode by remember { mutableStateOf(false) }
 
@@ -68,16 +66,21 @@ fun ProductsScreen() {
 
                 if (catRes.isSuccessful && catRes.body() != null) categories = catRes.body()!!
                 if (prodRes.isSuccessful && prodRes.body() != null) products = prodRes.body()!!
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(selectedCategoryId) {
-        loadData()
+    LaunchedEffect(selectedCategoryId) { loadData() }
+
+    val displayedProducts = remember(products, searchQuery, isSortingMode) {
+        if (isSortingMode || searchQuery.isBlank()) {
+            products
+        } else {
+            products.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        }
     }
 
     fun handleToggleAvailability(productId: String, isAvailable: Boolean) {
@@ -86,11 +89,11 @@ fun ProductsScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.toggleAvailability(productId, ToggleAvailabilityRequest(isAvailable))
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Status ketersediaan diperbarui", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Stok menu diperbarui", Toast.LENGTH_SHORT).show()
                     loadData()
                 } else {
                     val errorBody = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal ubah status ($errorBody)", Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, "Gagal ubah stok ($errorBody)", Toast.LENGTH_LONG).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
@@ -104,7 +107,7 @@ fun ProductsScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.deleteProduct(productId)
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Menu berhasil dihapus", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Menu dihapus", Toast.LENGTH_SHORT).show()
                     loadData()
                 } else {
                     val errorBody = res.errorBody()?.string() ?: res.message()
@@ -132,7 +135,7 @@ fun ProductsScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.reorderProducts(ReorderProductsRequest(products.map { it.id }))
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Urutan menu berhasil disimpan", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Urutan menu disimpan", Toast.LENGTH_SHORT).show()
                     isSortingMode = false
                     loadData()
                 } else {
@@ -149,18 +152,44 @@ fun ProductsScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = if (!isSortingMode) 76.dp else 0.dp)
         ) {
+            if (!isSortingMode) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = {
+                        Text("Cari nama menu...", style = MaterialTheme.typography.bodySmall, color = Arang400)
+                    },
+                    leadingIcon = {
+                        Icon(Icons.Default.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                    },
+                    trailingIcon = {
+                        if (searchQuery.isNotBlank()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Default.Close, contentDescription = "Hapus", modifier = Modifier.size(16.dp))
+                            }
+                        }
+                    },
+                    singleLine = true,
+                    shape = AromaShapes.Pill,
+                    colors = aromaTextFieldColors(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 18.dp, end = 18.dp, top = 12.dp)
+                )
+            }
+
             // Category Filter Pills + Reorder Toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = 18.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -186,10 +215,10 @@ fun ProductsScreen() {
 
                 Surface(
                     onClick = { isSortingMode = !isSortingMode },
-                    modifier = Modifier.defaultMinSize(minHeight = 36.dp),
-                    shape = RoundedCornerShape(50),
-                    color = if (isSortingMode) AromaTerracotta else AromaSurface,
-                    border = if (isSortingMode) null else BorderStroke(1.dp, AromaBorder)
+                    modifier = Modifier.defaultMinSize(minHeight = 38.dp),
+                    shape = AromaShapes.Pill,
+                    color = if (isSortingMode) Sambal600 else PlateWhite,
+                    border = BorderStroke(1.dp, if (isSortingMode) Sambal600 else Nasi200)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -197,41 +226,39 @@ fun ProductsScreen() {
                     ) {
                         Icon(
                             Icons.Default.SwapVert,
-                            contentDescription = "Atur Urutan",
-                            tint = if (isSortingMode) AromaSurface else AromaTerracotta,
+                            contentDescription = "Urutkan",
+                            tint = if (isSortingMode) PlateWhite else Arang700,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(4.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text(
                             text = if (isSortingMode) "Selesai" else "Urutkan",
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSortingMode) AromaSurface else AromaCharcoal
+                            color = if (isSortingMode) PlateWhite else Arang700
                         )
                     }
                 }
             }
 
-            // Reorder Action Bar
             if (isSortingMode) {
-                Surface(
+                AromaCard(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp)
+                        .padding(horizontal = 18.dp)
                         .padding(bottom = 10.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = AromaTerracottaSoft,
-                    border = BorderStroke(1.dp, AromaTerracottaBorder)
+                    containerColor = Kremes100,
+                    borderColor = Kremes200,
+                    cornerRadius = 14.dp
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "Gunakan tombol panah naik/turun untuk menata urutan menu di Customer Web.",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = AromaCharcoal
+                            text = "Geser urutan tampil menu di web pelanggan menggunakan tombol naik/turun.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Arang900
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -244,12 +271,12 @@ fun ProductsScreen() {
                                 },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, AromaBorder),
+                                    .height(42.dp),
+                                shape = AromaShapes.Pill,
+                                border = BorderStroke(1.dp, Nasi300),
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = AromaSurface,
-                                    contentColor = AromaCharcoal
+                                    containerColor = PlateWhite,
+                                    contentColor = Arang900
                                 )
                             ) {
                                 Text("Batal", fontSize = 12.sp, fontWeight = FontWeight.Bold)
@@ -258,11 +285,12 @@ fun ProductsScreen() {
                                 onClick = { handleSaveOrder() },
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(40.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
+                                    .height(42.dp),
+                                shape = AromaShapes.Pill,
+                                colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
+                                elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                             ) {
-                                Text("Simpan Urutan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                Text("Simpan urutan", fontSize = 12.sp, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
@@ -270,25 +298,27 @@ fun ProductsScreen() {
             }
 
             if (isLoading) {
-                AromaLoadingState(message = "Memuat daftar menu...")
-            } else if (products.isEmpty()) {
+                AromaLoadingState(message = "Memuat katalog menu...")
+            } else if (displayedProducts.isEmpty()) {
                 AromaEmptyState(
-                    icon = Icons.Default.Fastfood,
-                    title = "Belum ada produk menu",
-                    subtitle = "Tambahkan menu baru agar muncul di POS dan Customer Web."
+                    icon = Icons.Outlined.RestaurantMenu,
+                    title = "Belum ada menu",
+                    subtitle = "Tambahkan hidangan baru agar langsung tampil di kasir dan web pelanggan."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    itemsIndexed(products) { index, product ->
+                    itemsIndexed(displayedProducts, key = { _, p -> p.id }) { index, product ->
                         val imageUrl = getProductImageUrl(product.image)
 
                         AromaCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 12.dp
+                            containerColor = PlateWhite,
+                            borderColor = Nasi200,
+                            cornerRadius = 14.dp
                         ) {
                             Row(
                                 modifier = Modifier
@@ -296,31 +326,14 @@ fun ProductsScreen() {
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(74.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(AromaCreamSoft),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (imageUrl != null) {
-                                        AsyncImage(
-                                            model = imageUrl,
-                                            contentDescription = product.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Default.Fastfood,
-                                            contentDescription = null,
-                                            tint = AromaTextMuted,
-                                            modifier = Modifier.size(26.dp)
-                                        )
-                                    }
-                                }
+                                PlateImage(
+                                    imageUrl = imageUrl,
+                                    contentDescription = product.name,
+                                    size = 62.dp,
+                                    available = product.isAvailable
+                                )
 
-                                Spacer(modifier = Modifier.width(12.dp))
+                                Spacer(Modifier.width(12.dp))
 
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -332,57 +345,50 @@ fun ProductsScreen() {
                                     ) {
                                         Text(
                                             text = (product.category?.name ?: "Menu").uppercase(),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AromaTerracotta,
-                                            letterSpacing = 0.4.sp
+                                            style = AromaType.overline,
+                                            color = Arang500
                                         )
                                         Text(
                                             text = "· ${if (product.isAvailable) "Tersedia" else "Habis"}",
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = if (product.isAvailable) AromaSuccess else AromaError
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (product.isAvailable) Daun600 else Cabai800
                                         )
                                     }
 
                                     Text(
                                         text = product.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        color = AromaCharcoal,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Arang900,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
 
                                     Text(
                                         text = formatRupiah(product.price),
-                                        fontFamily = FontFamily.Monospace,
+                                        style = AromaType.price,
                                         fontSize = 13.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = AromaCharcoal
+                                        color = Arang700
                                     )
                                 }
 
-                                Spacer(modifier = Modifier.width(6.dp))
+                                Spacer(Modifier.width(8.dp))
 
                                 if (isSortingMode) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Surface(
                                             onClick = { if (index > 0) moveItem(index, -1) },
                                             enabled = index > 0,
-                                            modifier = Modifier.size(34.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (index > 0) AromaTerracotta else AromaCreamSoft
+                                            modifier = Modifier.size(40.dp),
+                                            shape = CircleShape,
+                                            color = if (index > 0) Sambal50 else Nasi100,
+                                            border = BorderStroke(1.dp, if (index > 0) Sambal200 else Nasi200)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     Icons.Default.ArrowUpward,
                                                     contentDescription = "Naik",
-                                                    tint = if (index > 0) AromaSurface else AromaTextMuted,
+                                                    tint = if (index > 0) Sambal600 else Arang400,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -390,15 +396,16 @@ fun ProductsScreen() {
                                         Surface(
                                             onClick = { if (index < products.size - 1) moveItem(index, 1) },
                                             enabled = index < products.size - 1,
-                                            modifier = Modifier.size(34.dp),
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (index < products.size - 1) AromaTerracotta else AromaCreamSoft
+                                            modifier = Modifier.size(40.dp),
+                                            shape = CircleShape,
+                                            color = if (index < products.size - 1) Sambal50 else Nasi100,
+                                            border = BorderStroke(1.dp, if (index < products.size - 1) Sambal200 else Nasi200)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
                                                 Icon(
                                                     Icons.Default.ArrowDownward,
                                                     contentDescription = "Turun",
-                                                    tint = if (index < products.size - 1) AromaSurface else AromaTextMuted,
+                                                    tint = if (index < products.size - 1) Sambal600 else Arang400,
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                             }
@@ -407,52 +414,52 @@ fun ProductsScreen() {
                                 } else {
                                     Column(
                                         horizontalAlignment = Alignment.End,
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Switch(
                                             checked = product.isAvailable,
                                             onCheckedChange = { handleToggleAvailability(product.id, it) },
                                             colors = SwitchDefaults.colors(
-                                                checkedThumbColor = AromaSurface,
-                                                checkedTrackColor = AromaSuccess,
-                                                uncheckedThumbColor = AromaSurface,
-                                                uncheckedTrackColor = AromaBorder,
-                                                uncheckedBorderColor = AromaBorder
+                                                checkedThumbColor = PlateWhite,
+                                                checkedTrackColor = Daun600,
+                                                uncheckedThumbColor = PlateWhite,
+                                                uncheckedTrackColor = Nasi300,
+                                                uncheckedBorderColor = Nasi300
                                             )
                                         )
-                                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                             Surface(
                                                 onClick = {
                                                     editingProduct = product
-                                                    isDialogVisible = true
+                                                    isSheetVisible = true
                                                 },
                                                 modifier = Modifier.size(34.dp),
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = AromaCreamSoft,
-                                                border = BorderStroke(1.dp, AromaBorder)
+                                                shape = CircleShape,
+                                                color = Nasi50,
+                                                border = BorderStroke(1.dp, Nasi200)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
                                                         Icons.Default.Edit,
                                                         contentDescription = "Edit",
-                                                        tint = AromaCharcoal,
-                                                        modifier = Modifier.size(16.dp)
+                                                        tint = Arang700,
+                                                        modifier = Modifier.size(15.dp)
                                                     )
                                                 }
                                             }
                                             Surface(
                                                 onClick = { handleDeleteProduct(product.id) },
                                                 modifier = Modifier.size(34.dp),
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = AromaErrorSoft,
-                                                border = BorderStroke(1.dp, AromaErrorBorder)
+                                                shape = CircleShape,
+                                                color = Cabai100,
+                                                border = BorderStroke(1.dp, Cabai200)
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(
-                                                        Icons.Default.Delete,
+                                                        Icons.Default.DeleteOutline,
                                                         contentDescription = "Hapus",
-                                                        tint = AromaError,
-                                                        modifier = Modifier.size(16.dp)
+                                                        tint = Cabai800,
+                                                        modifier = Modifier.size(15.dp)
                                                     )
                                                 }
                                             }
@@ -462,38 +469,34 @@ fun ProductsScreen() {
                             }
                         }
                     }
-                    item { Spacer(modifier = Modifier.height(10.dp)) }
+                    item { Spacer(Modifier.height(10.dp)) }
                 }
             }
         }
 
-        // Primary Add Product CTA
         if (!isSortingMode) {
             Button(
                 onClick = {
                     editingProduct = null
-                    isDialogVisible = true
+                    isSheetVisible = true
                 },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 12.dp)
-                    .height(50.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AromaTerracotta,
-                    contentColor = AromaSurface
-                ),
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .height(AromaDimens.PrimaryCtaHeight),
+                shape = AromaShapes.Pill,
+                colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
                 elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
             ) {
                 Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Tambah Menu Baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Spacer(Modifier.width(6.dp))
+                Text("Tambah menu baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
             }
         }
     }
 
-    if (isDialogVisible) {
+    if (isSheetVisible) {
         var name by remember(editingProduct) { mutableStateOf(editingProduct?.name ?: "") }
         var description by remember(editingProduct) { mutableStateOf(editingProduct?.description ?: "") }
         var priceStr by remember(editingProduct) { mutableStateOf(editingProduct?.price?.toString() ?: "") }
@@ -502,15 +505,12 @@ fun ProductsScreen() {
         }
         var isAvailable by remember(editingProduct) { mutableStateOf(editingProduct?.isAvailable ?: true) }
         var imageUrl by remember(editingProduct) { mutableStateOf(editingProduct?.image ?: "") }
-
-        var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
         var isUploadingPhoto by remember { mutableStateOf(false) }
 
         val photoPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
         ) { uri: Uri? ->
             if (uri != null) {
-                selectedImageUri = uri
                 isUploadingPhoto = true
                 scope.launch {
                     try {
@@ -522,29 +522,21 @@ fun ProductsScreen() {
                         }
                         val file = File(context.cacheDir, "upload_product_${System.currentTimeMillis()}$extension")
                         context.contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(file).use { output ->
-                                input.copyTo(output)
-                            }
+                            FileOutputStream(file).use { output -> input.copyTo(output) }
                         }
 
                         val reqFile = file.asRequestBody(mimeType.toMediaTypeOrNull())
                         val body = MultipartBody.Part.createFormData("file", file.name, reqFile)
-
-                        val api = RetrofitClient.getApiService(context)
-                        val uploadRes = api.uploadProductImage(body)
+                        val uploadRes = RetrofitClient.getApiService(context).uploadProductImage(body)
                         if (uploadRes.isSuccessful && uploadRes.body() != null) {
                             imageUrl = uploadRes.body()!!.imageUrl
-                            Toast.makeText(context, "Foto berhasil diunggah", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Foto piring diunggah", Toast.LENGTH_SHORT).show()
                         } else {
                             val errBody = uploadRes.errorBody()?.string() ?: uploadRes.message()
-                            Toast.makeText(
-                                context,
-                                "Gagal mengunggah foto (${uploadRes.code()}): $errBody",
-                                Toast.LENGTH_LONG
-                            ).show()
+                            Toast.makeText(context, "Gagal unggah foto (${uploadRes.code()}): $errBody", Toast.LENGTH_LONG).show()
                         }
                     } catch (e: Exception) {
-                        Toast.makeText(context, "Error upload: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
+                        Toast.makeText(context, "Error unggah: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                     } finally {
                         isUploadingPhoto = false
                     }
@@ -552,139 +544,120 @@ fun ProductsScreen() {
             }
         }
 
-        AlertDialog(
-            onDismissRequest = { isDialogVisible = false },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(18.dp),
-            title = {
-                Text(
-                    text = if (editingProduct != null) "Edit Produk Menu" else "Tambah Menu Baru",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AromaCharcoal
-                )
-            },
-            text = {
-                Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+        ModalBottomSheet(
+            onDismissRequest = { isSheetVisible = false },
+            containerColor = PlateWhite,
+            shape = AromaShapes.SheetTop
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column {
+                    Text("KATALOG MENU", style = AromaType.overline, color = Sambal600)
+                    Text(
+                        text = if (editingProduct != null) "Edit menu" else "Tambah menu baru",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Arang900
+                    )
+                }
+
+                // Bright Circular Plate Photo Picker
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(enabled = !isUploadingPhoto) { photoPickerLauncher.launch("image/*") },
+                    shape = AromaShapes.Panel,
+                    color = Nasi50,
+                    border = BorderStroke(1.dp, Nasi200)
                 ) {
-                    Surface(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(132.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable(enabled = !isUploadingPhoto) {
-                                photoPickerLauncher.launch("image/*")
-                            },
-                        color = AromaCreamSoft,
-                        border = BorderStroke(1.dp, AromaBorder)
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            val displayUrl = getProductImageUrl(imageUrl)
-
-                            if (displayUrl != null) {
-                                AsyncImage(
-                                    model = displayUrl,
-                                    contentDescription = "Preview Menu",
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-
+                            PlateImage(
+                                imageUrl = getProductImageUrl(imageUrl),
+                                contentDescription = "Foto menu",
+                                size = 76.dp
+                            )
                             if (isUploadingPhoto) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = AromaSurface.copy(alpha = 0.9f)
-                                ) {
+                                Surface(shape = CircleShape, color = PlateWhite.copy(alpha = 0.9f)) {
                                     CircularProgressIndicator(
-                                        color = AromaTerracotta,
+                                        color = Sambal600,
                                         strokeWidth = 2.5.dp,
                                         modifier = Modifier
-                                            .padding(12.dp)
-                                            .size(24.dp)
+                                            .padding(10.dp)
+                                            .size(20.dp)
                                     )
-                                }
-                            } else {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = AromaSurface.copy(alpha = 0.94f),
-                                    border = BorderStroke(1.dp, AromaTerracottaBorder)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.AddAPhoto,
-                                            contentDescription = "Pilih Foto",
-                                            tint = AromaTerracotta,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = if (imageUrl.isBlank()) "Pilih Foto Menu" else "Ganti Foto",
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = AromaTerracotta
-                                        )
-                                    }
                                 }
                             }
                         }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (imageUrl.isBlank()) "Tambah foto piring" else "Ganti foto piring",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Arang900
+                            )
+                            Text(
+                                text = "Ketuk untuk memilih gambar dari galeri perangkat.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Arang500
+                            )
+                        }
+                        Icon(Icons.Default.AddAPhoto, contentDescription = null, tint = Sambal600, modifier = Modifier.size(20.dp))
                     }
+                }
 
-                    Text(
-                        text = "Kategori Menu",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AromaCharcoal
-                    )
-
-                    LazyRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(text = "KATEGORI MENU", style = AromaType.overline, color = Arang500)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(categories) { cat ->
-                            val isSelected = categoryId == cat.id
                             AromaFilterPill(
                                 label = cat.name,
-                                selected = isSelected,
+                                selected = categoryId == cat.id,
                                 onClick = { categoryId = cat.id }
                             )
                         }
                     }
-
-                    OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text("Nama Menu") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = priceStr,
-                        onValueChange = { priceStr = it },
-                        label = { Text("Harga (Rp)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text("Deskripsi Menu") },
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
-                    )
                 }
-            },
-            confirmButton = {
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama menu") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors()
+                )
+                OutlinedTextField(
+                    value = priceStr,
+                    onValueChange = { priceStr = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Harga (Rp)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Deskripsi singkat") },
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors()
+                )
+
                 Button(
                     onClick = {
                         val p = priceStr.toIntOrNull() ?: 0
@@ -705,8 +678,8 @@ fun ProductsScreen() {
                                     api.createProduct(req)
                                 }
                                 if (res.isSuccessful) {
-                                    Toast.makeText(context, "Menu berhasil disimpan", Toast.LENGTH_SHORT).show()
-                                    isDialogVisible = false
+                                    Toast.makeText(context, "Menu disimpan", Toast.LENGTH_SHORT).show()
+                                    isSheetVisible = false
                                     loadData()
                                 } else {
                                     val err = res.errorBody()?.string() ?: res.message()
@@ -715,17 +688,16 @@ fun ProductsScreen() {
                             }
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(AromaDimens.PrimaryCtaHeight),
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
-                    Text("Simpan", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { isDialogVisible = false }) {
-                    Text("Batal", fontWeight = FontWeight.Bold, color = AromaTextSecondary)
+                    Text("Simpan menu", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
-        )
+        }
     }
 }

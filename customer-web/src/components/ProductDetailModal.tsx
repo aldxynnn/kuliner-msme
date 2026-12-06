@@ -1,19 +1,42 @@
 import React, { useEffect, useState } from 'react';
+import { X, Minus, Plus, FileText, Sparkles } from 'lucide-react';
 import { Product } from '../types';
-import { formatRupiah } from '../utils/format';
-import { getImageUrl } from '../api';
-import { X, Minus, Plus, ShoppingBag, FileText, UtensilsCrossed } from 'lucide-react';
+import { cleanDishDescription, formatRupiah } from '../utils/format';
+import { isDrinkProduct } from '../hooks/useOrderFlow';
+import { PerforationDivider, Plate } from './brand/AromaBrand';
 
 interface ProductDetailModalProps {
   product: Product | null;
+  pairingSuggestions: Product[];
+  getCartQty: (productId: string) => number;
   onClose: () => void;
   onAddToCart: (product: Product, quantity: number, notes: string) => void;
   initialQuantity?: number;
   initialNotes?: string;
 }
 
+const FOOD_PREF_GROUPS = [
+  {
+    label: 'Sambal & Kremes',
+    chips: ['Sambal dipisah', 'Ekstra sambal', 'Tanpa sambal', 'Kremes banyak'],
+  },
+  {
+    label: 'Potongan & Masak',
+    chips: ['Bagian paha', 'Bagian dada', 'Goreng agak kering'],
+  },
+];
+
+const DRINK_PREF_GROUPS = [
+  {
+    label: 'Es & Manis',
+    chips: ['Es sedikit', 'Tanpa es', 'Gula sedikit', 'Tawar', 'Hangat'],
+  },
+];
+
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
+  pairingSuggestions,
+  getCartQty,
   onClose,
   onAddToCart,
   initialQuantity = 1,
@@ -21,32 +44,58 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
 }) => {
   const [quantity, setQuantity] = useState(initialQuantity);
   const [notes, setNotes] = useState(initialNotes);
-  const [imgError, setImgError] = useState(false);
 
   useEffect(() => {
     if (product) {
       setQuantity(initialQuantity);
       setNotes(initialNotes);
-      setImgError(false);
     }
   }, [product?.id, initialQuantity, initialNotes]);
 
   useEffect(() => {
     if (!product) return;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [product, onClose]);
 
   if (!product) return null;
 
-  const imageUrl = getImageUrl(product.image);
-  const showImage = Boolean(imageUrl) && !imgError;
+  const description = cleanDishDescription(product.description);
+  const isDrink = isDrinkProduct(product);
+  const prefGroups = isDrink ? DRINK_PREF_GROUPS : FOOD_PREF_GROUPS;
+
+  const toggleQuickNote = (chip: string) => {
+    const parts = notes
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const exists = parts.some((p) => p.toLowerCase() === chip.toLowerCase());
+    if (exists) {
+      setNotes(parts.filter((p) => p.toLowerCase() !== chip.toLowerCase()).join(', '));
+    } else {
+      setNotes([...parts, chip].join(', '));
+    }
+  };
+
+  const hasQuickNote = (chip: string) =>
+    notes
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .includes(chip.toLowerCase());
 
   const handleAdd = () => {
-    onAddToCart(product, quantity, notes);
+    onAddToCart(product, quantity, notes.trim());
     onClose();
   };
 
@@ -56,137 +105,196 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
       aria-modal="true"
       aria-labelledby="product-detail-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-ink/65 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4 animate-aroma-fade"
+      className="fixed inset-0 z-50 bg-arang-900/55 backdrop-blur-[2px] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-desis-fade"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl border border-paper-200 overflow-hidden shadow-2xl max-h-[92vh] flex flex-col animate-aroma-sheet sm:animate-aroma-modal"
+        className="bg-nasi-50 w-full sm:max-w-lg rounded-t-[24px] sm:rounded-[22px] border border-nasi-200 overflow-hidden max-h-[90vh] flex flex-col shadow-dock animate-desis-sheet sm:animate-desis-dialog"
       >
-        {/* Top Photo Showcase */}
-        <div className="relative h-60 sm:h-72 bg-paper-100 shrink-0 flex items-center justify-center overflow-hidden">
-          {showImage ? (
-            <img
-              src={imageUrl}
-              alt={product.name}
-              onError={() => setImgError(true)}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="flex flex-col items-center justify-center text-ink-muted gap-2">
-              <UtensilsCrossed className="w-10 h-10 opacity-45" />
-              <span className="font-mono text-xs uppercase tracking-widest">Menu AROMA</span>
-            </div>
-          )}
-
-          {/* Mobile Drag Handle */}
-          <div className="sm:hidden absolute top-2.5 inset-x-0 flex justify-center pointer-events-none">
-            <div className="w-10 h-1 rounded-full bg-white/85 shadow-sm" />
-          </div>
-
+        {/* Clean Bright Header with Tampah Plate */}
+        <div className="relative px-5 sm:px-6 pt-5 pb-4 bg-nasi-100/70 border-b border-nasi-200 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup detail produk"
-            className="absolute top-3.5 right-3.5 w-10 h-10 rounded-full bg-white/95 text-ink border border-paper-200 flex items-center justify-center hover:bg-paper-50 active:scale-95 transition-all shadow-sm"
+            aria-label="Tutup detail menu"
+            className="press-tactile absolute top-4 right-4 w-9 h-9 rounded-full bg-nasi-50 hover:bg-nasi-200 border border-nasi-200 text-arang-900 flex items-center justify-center transition-colors"
           >
-            <X className="w-5 h-5" />
+            <X className="w-4 h-4" />
           </button>
 
-          {product.category?.name && (
-            <div className="absolute bottom-3.5 left-4">
-              <span className="inline-flex items-center px-3 py-1 rounded-full bg-white/95 backdrop-blur-sm text-ink border border-paper-200 text-[11px] font-bold uppercase tracking-wider shadow-sm">
-                {product.category.name}
-              </span>
-            </div>
-          )}
-        </div>
-
-        {/* Editorial Body */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1 bg-white">
-          <div>
-            <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-4 sm:gap-5 pr-10">
+            <Plate
+              image={product.image}
+              alt={product.name}
+              available={product.isAvailable}
+              priority
+              sizeClass="w-[88px] h-[88px] sm:w-[104px] sm:h-[104px]"
+              ringClass="ring-[4px] ring-nasi-50 border border-nasi-300 shadow-plate"
+            />
+            <div className="min-w-0 space-y-1">
+              {product.category?.name && (
+                <span className="inline-block font-mono text-[10px] font-bold uppercase tracking-[0.15em] text-kremes-700">
+                  {product.category.name}
+                </span>
+              )}
               <h2
                 id="product-detail-title"
-                className="font-display font-bold text-xl sm:text-2xl text-ink leading-snug"
+                className="font-display text-[22px] sm:text-[24px] leading-[1.15] text-arang-900"
               >
                 {product.name}
               </h2>
-              <span className="font-mono font-bold text-lg sm:text-xl text-spice-500 shrink-0 tabular-nums">
+              <p className="font-mono text-base font-bold text-sambal-600 tabular-nums">
                 {formatRupiah(product.price)}
-              </span>
+              </p>
             </div>
-            <p className="text-sm text-ink-secondary mt-2 leading-relaxed">
-              {product.description ||
-                'Hidangan istimewa AROMA dengan bahan berkualitas tinggi dan rempah pilihan.'}
-            </p>
           </div>
 
-          {/* Kitchen Notes Input */}
-          <div className="space-y-2">
-            <label
-              htmlFor="product-notes"
-              className="text-xs font-bold text-ink flex items-center gap-1.5"
-            >
-              <FileText className="w-3.5 h-3.5 text-spice-500" />
-              <span>Catatan untuk Dapur</span>
-              <span className="font-normal text-ink-muted">(opsional)</span>
-            </label>
+          {description && (
+            <p className="text-xs sm:text-[13px] text-arang-500 leading-relaxed mt-3">
+              {description}
+            </p>
+          )}
+        </div>
+
+        {/* Scrollable Customization & Pairings Body */}
+        <div className="px-5 sm:px-6 py-4 overflow-y-auto space-y-5 flex-1">
+          {/* Interactive Kitchen Preference Builder */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="product-notes"
+                className="text-xs font-bold text-arang-900 flex items-center gap-1.5"
+              >
+                <FileText className="w-3.5 h-3.5 text-sambal-600" />
+                <span>Racik catatan dapur</span>
+              </label>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-arang-400">
+                Opsional
+              </span>
+            </div>
+
+            {prefGroups.map((group) => (
+              <div key={group.label} className="space-y-1.5">
+                <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-arang-500">
+                  {group.label}
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {group.chips.map((chip) => {
+                    const selected = hasQuickNote(chip);
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => toggleQuickNote(chip)}
+                        aria-pressed={selected}
+                        className={`press-tactile px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                          selected
+                            ? 'bg-sambal-600 text-nasi-50 border-sambal-600'
+                            : 'bg-nasi-100/80 text-arang-700 border-nasi-200 hover:border-nasi-300'
+                        }`}
+                      >
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
             <input
               id="product-notes"
               type="text"
-              placeholder="Contoh: Pedas sedang, pisah sambal, es sedikit..."
+              placeholder="Atau tulis permintaan khusus ke dapur..."
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              className="w-full px-4 py-3 rounded-xl border border-paper-200 bg-paper-50 text-sm text-ink placeholder:text-ink-light focus:outline-none focus:bg-white focus:border-ink transition-colors"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-nasi-300 bg-nasi-100/60 text-sm text-arang-900 placeholder:text-arang-500 focus:outline-none focus:bg-white focus:border-arang-900 transition-colors"
             />
           </div>
 
-          {/* Quantity Selector Row */}
-          <div className="flex items-center justify-between pt-4 receipt-edge">
-            <div>
-              <p className="text-xs font-bold text-ink uppercase tracking-wider">
-                Jumlah Pesanan
-              </p>
-              <p className="font-mono text-xs text-ink-muted mt-0.5 tabular-nums">
-                {formatRupiah(product.price)} / porsi
-              </p>
-            </div>
-            <div className="flex items-center gap-2 bg-paper-100 p-1 rounded-full border border-paper-200">
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => Math.max(1, q - 1))}
-                aria-label="Kurangi jumlah"
-                disabled={quantity <= 1}
-                className="w-10 h-10 rounded-full bg-white text-ink flex items-center justify-center hover:bg-paper-50 active:scale-95 transition-all disabled:opacity-40 border border-paper-200"
-              >
-                <Minus className="w-4 h-4" />
-              </button>
-              <span className="w-9 text-center font-mono font-bold text-base text-ink tabular-nums">
-                {quantity}
-              </span>
-              <button
-                type="button"
-                onClick={() => setQuantity((q) => q + 1)}
-                aria-label="Tambah jumlah"
-                className="w-10 h-10 rounded-full bg-spice-500 text-white flex items-center justify-center hover:bg-spice-600 active:scale-95 transition-colors"
-              >
-                <Plus className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          {/* Smart Real-Menu Pairing Suggestions */}
+          {pairingSuggestions.length > 0 && (
+            <>
+              <PerforationDivider notchBgClass="bg-nasi-50" />
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-kremes-600" />
+                  <span className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-arang-700">
+                    Cocok ditemani
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {pairingSuggestions.map((pair) => {
+                    const qty = getCartQty(pair.id);
+                    return (
+                      <div
+                        key={pair.id}
+                        className="p-2.5 rounded-xl bg-nasi-100/75 border border-nasi-200 flex items-center gap-2.5"
+                      >
+                        <Plate
+                          image={pair.image}
+                          alt={pair.name}
+                          sizeClass="w-10 h-10"
+                          ringClass="ring-2 ring-nasi-50 border border-nasi-300"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-bold text-arang-900 truncate">{pair.name}</p>
+                          <p className="font-mono text-[11px] font-bold text-kremes-700 tabular-nums">
+                            {formatRupiah(pair.price)}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onAddToCart(pair, 1, '')}
+                          aria-label={`Tambah pasangan ${pair.name}`}
+                          className={`press-tactile h-8 px-2.5 rounded-full font-mono text-[11px] font-bold inline-flex items-center gap-1 shrink-0 transition-colors ${
+                            qty > 0
+                              ? 'bg-arang-900 text-kremes-400'
+                              : 'bg-nasi-50 hover:bg-sambal-600 hover:text-nasi-50 border border-nasi-300 text-arang-900'
+                          }`}
+                        >
+                          <Plus className="w-3 h-3" />
+                          <span>{qty > 0 ? qty : 'Tambah'}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Sticky Checkout Add Footer */}
-        <div className="p-4 sm:p-5 border-t border-paper-200 bg-white shrink-0">
+        {/* Sticky Bottom Quantity & Add Action */}
+        <div className="p-4 sm:p-5 border-t border-nasi-200 bg-nasi-50 flex items-center gap-3 shrink-0">
+          <div className="inline-flex items-center gap-1.5 bg-nasi-100 p-1 rounded-full border border-nasi-200 shrink-0">
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => Math.max(1, q - 1))}
+              aria-label="Kurangi porsi"
+              disabled={quantity <= 1}
+              className="press-tactile w-9 h-9 rounded-full bg-nasi-50 border border-nasi-200 text-arang-900 flex items-center justify-center hover:bg-nasi-200 disabled:opacity-40"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <span className="w-7 text-center font-mono font-bold text-sm text-arang-900 tabular-nums">
+              {quantity}
+            </span>
+            <button
+              type="button"
+              onClick={() => setQuantity((q) => q + 1)}
+              aria-label="Tambah porsi"
+              className="press-tactile w-9 h-9 rounded-full bg-arang-900 text-kremes-400 flex items-center justify-center hover:bg-arang-800"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <button
             type="button"
             onClick={handleAdd}
-            className="w-full min-h-[52px] py-3.5 px-5 rounded-xl bg-spice-500 hover:bg-spice-600 text-white font-bold text-sm flex items-center justify-between gap-3 active:scale-[0.99] transition-colors"
+            className="press-tactile flex-1 min-h-[48px] py-3 px-4 rounded-full bg-sambal-600 hover:bg-sambal-700 text-nasi-50 font-bold text-xs sm:text-sm flex items-center justify-between gap-2 shadow-press"
           >
-            <span className="inline-flex items-center gap-2">
-              <ShoppingBag className="w-4 h-4" />
-              <span>Tambah ke Pesanan</span>
-            </span>
+            <span>Masukkan nota</span>
             <span className="font-mono font-bold tabular-nums">
               {formatRupiah(product.price * quantity)}
             </span>

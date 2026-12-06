@@ -17,7 +17,7 @@ flowchart TD
 
     subgraph Hosting["Infrastruktur Server & Cloud"]
         C["Vercel CDN\n(Customer Web Hosting)"]
-        D["SnapDeploy Container\n(NestJS 10 Backend REST API)"]
+        D["Railway Container\n(NestJS 10 Backend REST API)"]
         E["PostgreSQL 16\n(Neon Serverless / Docker Lokal)"]
         F["Media Storage\n(Cloudinary CDN / Local /uploads)"]
     end

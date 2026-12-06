@@ -5,19 +5,19 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.MoneyOff
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.outlined.MoneyOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -29,6 +29,15 @@ import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import kotlinx.coroutines.launch
 
+private val EXPENSE_QUICK_CATEGORIES = listOf(
+    "Bahan Baku",
+    "Minyak & Gas",
+    "Kemasan",
+    "Operasional",
+    "Lainnya"
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpensesScreen() {
     val context = LocalContext.current
@@ -36,7 +45,7 @@ fun ExpensesScreen() {
 
     var expenses by remember { mutableStateOf<List<Expense>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
-    var isDialogVisible by remember { mutableStateOf(false) }
+    var isSheetVisible by remember { mutableStateOf(false) }
 
     fun loadData() {
         isLoading = true
@@ -47,17 +56,14 @@ fun ExpensesScreen() {
                 if (res.isSuccessful && res.body() != null) {
                     expenses = res.body()!!
                 }
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(Unit) {
-        loadData()
-    }
+    LaunchedEffect(Unit) { loadData() }
 
     fun handleDelete(id: String) {
         scope.launch {
@@ -65,10 +71,10 @@ fun ExpensesScreen() {
                 val api = RetrofitClient.getApiService(context)
                 val res = api.deleteExpense(id)
                 if (res.isSuccessful) {
-                    Toast.makeText(context, "Pengeluaran berhasil dihapus", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Catatan biaya dihapus", Toast.LENGTH_SHORT).show()
                     loadData()
                 } else {
-                    Toast.makeText(context, "Gagal menghapus pengeluaran", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(context, "Gagal menghapus biaya", Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
                 Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
@@ -81,23 +87,23 @@ fun ExpensesScreen() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = 76.dp)
         ) {
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(Modifier.height(14.dp))
 
-            // Clean White & Orange Outflow Summary Card
-            Surface(
+            // Bright Paper Expense Summary Card (replaces heavy dark card)
+            AromaCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = AromaSurface,
-                border = BorderStroke(1.dp, AromaTerracottaBorder)
+                    .padding(horizontal = 18.dp),
+                containerColor = PlateWhite,
+                borderColor = Nasi200,
+                cornerRadius = 16.dp
             ) {
                 Row(
                     modifier = Modifier
@@ -106,220 +112,206 @@ fun ExpensesScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
-                            text = "TOTAL PENGELUARAN TERCATAT",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AromaTextMuted,
-                            letterSpacing = 0.6.sp
+                            text = "TOTAL BIAYA TERCATAT",
+                            style = AromaType.overline,
+                            color = Arang500
                         )
                         Text(
                             text = formatRupiah(totalExpense),
-                            fontSize = 26.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = AromaTerracotta
+                            style = AromaType.totalAmount,
+                            fontSize = 28.sp,
+                            lineHeight = 32.sp,
+                            color = Arang900
                         )
                         Text(
-                            text = "${expenses.size} catatan pengeluaran operasional",
-                            fontSize = 12.sp,
-                            color = AromaTextSecondary
+                            text = "${expenses.size} catatan belanja & operasional",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Arang500
                         )
                     }
 
                     Surface(
-                        modifier = Modifier.size(46.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = AromaTerracottaSoft,
-                        border = BorderStroke(1.dp, AromaTerracottaBorder)
+                        modifier = Modifier.size(44.dp),
+                        shape = CircleShape,
+                        color = Cabai100,
+                        border = BorderStroke(1.dp, Cabai200)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                Icons.Default.MoneyOff,
+                                Icons.Outlined.MoneyOff,
                                 contentDescription = null,
-                                tint = AromaTerracotta,
-                                modifier = Modifier.size(22.dp)
+                                tint = Cabai800,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(Modifier.height(12.dp))
 
             if (isLoading) {
-                AromaLoadingState(message = "Memuat catatan pengeluaran...")
+                AromaLoadingState(message = "Memuat catatan biaya...")
             } else if (expenses.isEmpty()) {
                 AromaEmptyState(
-                    icon = Icons.Default.MoneyOff,
-                    title = "Belum ada pengeluaran dicatat",
-                    subtitle = "Catat pembelian bahan baku dan biaya operasional harian agar laporan surplus akurat."
+                    icon = Icons.Outlined.MoneyOff,
+                    title = "Belum ada biaya dicatat",
+                    subtitle = "Catat belanja ayam, rempah, minyak, atau gas supaya laporan kas selalu akurat."
                 )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(expenses) { exp ->
-                        AromaCard(
+                    items(expenses, key = { it.id }) { exp ->
+                        AromaTicketCard(
                             modifier = Modifier.fillMaxWidth(),
-                            cornerRadius = 12.dp
+                            spineColor = Cabai800
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(IntrinsicSize.Min)
+                                    .padding(14.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .width(4.dp)
-                                        .fillMaxHeight()
-                                        .background(AromaError)
-                                )
-
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .padding(14.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            AromaTag(
-                                                label = exp.category,
-                                                backgroundColor = AromaCreamSoft,
-                                                textColor = AromaCharcoal,
-                                                borderColor = AromaBorder
-                                            )
-                                            Text(
-                                                text = exp.date.take(10),
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp,
-                                                color = AromaTextMuted
-                                            )
-                                        }
-
+                                        AromaTag(label = exp.category.uppercase())
                                         Text(
-                                            text = exp.description,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 14.sp,
-                                            color = AromaCharcoal
-                                        )
-
-                                        Text(
-                                            text = formatRupiah(exp.amount),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 15.sp,
-                                            color = AromaError
+                                            text = exp.date.take(10),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontSize = 11.sp,
+                                            color = Arang500
                                         )
                                     }
 
-                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(
+                                        text = exp.description,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Arang900
+                                    )
 
-                                    Surface(
-                                        onClick = { handleDelete(exp.id) },
-                                        modifier = Modifier.size(36.dp),
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = AromaErrorSoft,
-                                        border = BorderStroke(1.dp, AromaErrorBorder)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Hapus",
-                                                tint = AromaError,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                        }
+                                    Text(
+                                        text = formatRupiah(exp.amount),
+                                        style = AromaType.price,
+                                        fontSize = 15.sp,
+                                        color = Cabai800
+                                    )
+                                }
+
+                                Spacer(Modifier.width(8.dp))
+
+                                Surface(
+                                    onClick = { handleDelete(exp.id) },
+                                    modifier = Modifier.size(36.dp),
+                                    shape = CircleShape,
+                                    color = Cabai100,
+                                    border = BorderStroke(1.dp, Cabai200)
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            Icons.Default.DeleteOutline,
+                                            contentDescription = "Hapus",
+                                            tint = Cabai800,
+                                            modifier = Modifier.size(16.dp)
+                                        )
                                     }
                                 }
                             }
                         }
                     }
-                    item { Spacer(modifier = Modifier.height(10.dp)) }
+                    item { Spacer(Modifier.height(10.dp)) }
                 }
             }
         }
 
-        // Bottom Primary Button
         Button(
-            onClick = { isDialogVisible = true },
+            onClick = { isSheetVisible = true },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-                .height(50.dp),
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = AromaTerracotta,
-                contentColor = AromaSurface
-            ),
+                .padding(horizontal = 18.dp, vertical = 12.dp)
+                .height(AromaDimens.PrimaryCtaHeight),
+            shape = AromaShapes.Pill,
+            colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
             elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Catat Pengeluaran Baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Spacer(Modifier.width(6.dp))
+            Text("Catat biaya baru", fontWeight = FontWeight.Bold, fontSize = 14.sp)
         }
     }
 
-    if (isDialogVisible) {
+    // Bright Add-Expense BottomSheet with 1-Tap Quick Category Chips
+    if (isSheetVisible) {
         var description by remember { mutableStateOf("") }
         var amountStr by remember { mutableStateOf("") }
         var category by remember { mutableStateOf("Bahan Baku") }
 
-        AlertDialog(
-            onDismissRequest = { isDialogVisible = false },
-            containerColor = AromaSurface,
-            shape = RoundedCornerShape(18.dp),
-            title = {
-                Text(
-                    text = "Catat Pengeluaran Baru",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = AromaCharcoal
-                )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = { description = it },
-                        label = { Text("Keterangan Pengeluaran") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = amountStr,
-                        onValueChange = { amountStr = it },
-                        label = { Text("Nominal (Rp)") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
-                    )
-                    OutlinedTextField(
-                        value = category,
-                        onValueChange = { category = it },
-                        label = { Text("Kategori (mis. Bahan Baku / Operasional)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(10.dp),
-                        colors = aromaTextFieldColors()
+        ModalBottomSheet(
+            onDismissRequest = { isSheetVisible = false },
+            containerColor = PlateWhite,
+            shape = AromaShapes.SheetTop
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Column {
+                    Text("PENGELUARAN WARUNG", style = AromaType.overline, color = Sambal600)
+                    Text(
+                        text = "Catat biaya baru",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Arang900
                     )
                 }
-            },
-            confirmButton = {
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("KATEGORI CEPAT", style = AromaType.overline, color = Arang500)
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(EXPENSE_QUICK_CATEGORIES) { cat ->
+                            AromaFilterPill(
+                                label = cat,
+                                selected = category.equals(cat, ignoreCase = true),
+                                onClick = { category = cat }
+                            )
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Keterangan belanja / biaya") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors()
+                )
+                OutlinedTextField(
+                    value = amountStr,
+                    onValueChange = { amountStr = it.filter { ch -> ch.isDigit() } },
+                    label = { Text("Nominal (Rp)") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = AromaShapes.Ticket,
+                    colors = aromaTextFieldColors()
+                )
+
                 Button(
                     onClick = {
                         val amt = amountStr.toIntOrNull() ?: 0
@@ -330,26 +322,25 @@ fun ExpensesScreen() {
                                     CreateExpenseRequest(description.trim(), amt, category.trim())
                                 )
                                 if (res.isSuccessful) {
-                                    Toast.makeText(context, "Pengeluaran dicatat", Toast.LENGTH_SHORT).show()
-                                    isDialogVisible = false
+                                    Toast.makeText(context, "Biaya dicatat", Toast.LENGTH_SHORT).show()
+                                    isSheetVisible = false
                                     loadData()
                                 } else {
-                                    Toast.makeText(context, "Gagal mencatat pengeluaran", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Gagal mencatat biaya", Toast.LENGTH_SHORT).show()
                                 }
                             }
                         }
                     },
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = AromaTerracotta)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(AromaDimens.PrimaryCtaHeight),
+                    shape = AromaShapes.Pill,
+                    colors = ButtonDefaults.buttonColors(containerColor = Sambal600, contentColor = PlateWhite),
+                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 0.dp)
                 ) {
-                    Text("Simpan", fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { isDialogVisible = false }) {
-                    Text("Batal", fontWeight = FontWeight.Bold, color = AromaTextSecondary)
+                    Text("Simpan catatan biaya", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
-        )
+        }
     }
 }

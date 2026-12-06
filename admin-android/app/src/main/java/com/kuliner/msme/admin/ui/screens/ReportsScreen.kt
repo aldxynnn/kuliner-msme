@@ -4,20 +4,20 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Assessment
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,27 +46,24 @@ fun ReportsScreen() {
                 if (res.isSuccessful && res.body() != null) {
                     report = res.body()!!
                 }
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             } finally {
                 isLoading = false
             }
         }
     }
 
-    LaunchedEffect(period) {
-        loadData()
-    }
+    LaunchedEffect(period) { loadData() }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AromaCream)
+            .background(Nasi100)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 20.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Unified Period Switcher + Refresh
+        // Period Switcher + Refresh
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -74,8 +71,8 @@ fun ReportsScreen() {
         ) {
             AromaSegmentedControl(
                 options = listOf(
-                    "Harian" to null,
-                    "Bulanan" to null
+                    "Hari ini" to null,
+                    "Bulan ini" to null
                 ),
                 selectedIndex = if (period == "daily") 0 else 1,
                 onSelect = { index ->
@@ -87,15 +84,15 @@ fun ReportsScreen() {
             Surface(
                 onClick = { loadData() },
                 modifier = Modifier.size(44.dp),
-                shape = RoundedCornerShape(10.dp),
-                color = AromaSurface,
-                border = BorderStroke(1.dp, AromaBorder)
+                shape = CircleShape,
+                color = PlateWhite,
+                border = BorderStroke(1.dp, Nasi200)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         Icons.Default.Refresh,
-                        contentDescription = "Refresh",
-                        tint = AromaCharcoal,
+                        contentDescription = "Muat ulang",
+                        tint = Arang900,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -109,24 +106,24 @@ fun ReportsScreen() {
                     .height(240.dp),
                 contentAlignment = Alignment.Center
             ) {
-                AromaLoadingState(message = "Menghitung laporan keuangan...")
+                AromaLoadingState(message = "Menghitung laporan kas...")
             }
         } else if (report == null) {
             AromaEmptyState(
-                icon = Icons.Default.Assessment,
+                icon = Icons.Outlined.Assessment,
                 title = "Laporan belum tersedia",
-                subtitle = "Tekan tombol muat ulang untuk mengambil data laporan terbaru."
+                subtitle = "Ketuk muat ulang untuk mengambil ringkasan kas terbaru."
             )
         } else {
             val r = report!!
             val isNegative = r.operatingSurplus < 0
-            val surplusColor = if (isNegative) AromaTerracottaLight else AromaSuccessLive
 
-            // Clean Brand Orange Surplus Hero Card
-            Surface(
+            // Bright Executive Surplus Card (zero heavy charcoal block!)
+            AromaCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = AromaTerracotta
+                containerColor = PlateWhite,
+                borderColor = Nasi200,
+                cornerRadius = 18.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -141,50 +138,44 @@ fun ReportsScreen() {
                     ) {
                         Text(
                             text = "SURPLUS OPERASIONAL",
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = AromaSurface.copy(alpha = 0.88f),
-                            letterSpacing = 0.8.sp
+                            style = AromaType.overline,
+                            color = Arang500
                         )
-                        Surface(
-                            shape = RoundedCornerShape(50),
-                            color = AromaSurface.copy(alpha = 0.2f)
-                        ) {
-                            Text(
-                                text = if (r.period == "daily") "Hari Ini" else "Bulan Ini",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = AromaSurface,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                        AromaTag(
+                            label = if (r.period == "daily") "HARI INI" else "BULAN INI",
+                            backgroundColor = Sambal50,
+                            textColor = Sambal700,
+                            borderColor = Sambal200
+                        )
                     }
 
                     Text(
                         text = formatRupiah(r.operatingSurplus),
+                        style = AromaType.totalAmount,
                         fontSize = 32.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = (-0.8).sp,
-                        color = AromaSurface
+                        lineHeight = 36.sp,
+                        color = if (isNegative) Cabai800 else Arang900
                     )
 
                     Text(
                         text = r.note,
-                        fontSize = 12.sp,
-                        color = AromaSurface.copy(alpha = 0.88f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Arang500,
                         lineHeight = 18.sp
                     )
                 }
             }
 
-            // Omzet vs Pengeluaran Comparison Sheet with Real Ratio Bar
+            // Proportional Cashflow Bar Card
             val totalFlow = (r.totalRevenue + r.totalExpenses).coerceAtLeast(1)
             val revenueWeight = (r.totalRevenue.toFloat() / totalFlow.toFloat()).coerceIn(0f, 1f)
             val expenseWeight = (r.totalExpenses.toFloat() / totalFlow.toFloat()).coerceIn(0f, 1f)
 
             AromaCard(
                 modifier = Modifier.fillMaxWidth(),
-                cornerRadius = 14.dp
+                containerColor = PlateWhite,
+                borderColor = Nasi200,
+                cornerRadius = 16.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -194,27 +185,23 @@ fun ReportsScreen() {
                 ) {
                     Text(
                         text = "RINGKASAN ARUS KAS",
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = AromaTextMuted,
-                        letterSpacing = 0.9.sp
+                        style = AromaType.overline,
+                        color = Arang500
                     )
 
-                    // Real Data-Driven Visual Proportion Strip
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(8.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(AromaCreamTrack)
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Nasi200)
                     ) {
                         if (r.totalRevenue > 0) {
                             Box(
                                 modifier = Modifier
                                     .weight(revenueWeight.coerceAtLeast(0.02f))
                                     .fillMaxHeight()
-                                    .background(AromaSuccess)
+                                    .background(Daun600)
                             )
                         }
                         if (r.totalExpenses > 0) {
@@ -222,7 +209,7 @@ fun ReportsScreen() {
                                 modifier = Modifier
                                     .weight(expenseWeight.coerceAtLeast(0.02f))
                                     .fillMaxHeight()
-                                    .background(AromaError)
+                                    .background(Cabai800)
                             )
                         }
                     }
@@ -244,29 +231,27 @@ fun ReportsScreen() {
                                 Icon(
                                     Icons.AutoMirrored.Filled.TrendingUp,
                                     contentDescription = null,
-                                    tint = AromaSuccess,
+                                    tint = Daun600,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
-                                    text = "Omzet Lunas",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AromaTextMuted
+                                    text = "Omzet lunas",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Arang500
                                 )
                             }
                             Text(
                                 text = formatRupiah(r.totalRevenue),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
+                                style = AromaType.price,
                                 fontSize = 16.sp,
-                                color = AromaCharcoal,
+                                color = Arang900,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${r.transactionCount} transaksi",
-                                fontSize = 11.sp,
-                                color = AromaTextSecondary
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Arang700
                             )
                         }
 
@@ -274,7 +259,7 @@ fun ReportsScreen() {
                             modifier = Modifier
                                 .width(1.dp)
                                 .fillMaxHeight()
-                                .background(AromaDivider)
+                                .background(Nasi200)
                         )
 
                         Column(
@@ -288,53 +273,52 @@ fun ReportsScreen() {
                                 Icon(
                                     Icons.AutoMirrored.Filled.TrendingDown,
                                     contentDescription = null,
-                                    tint = AromaError,
+                                    tint = Cabai800,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = "Pengeluaran",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = AromaTextMuted
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Arang500
                                 )
                             }
                             Text(
                                 text = formatRupiah(r.totalExpenses),
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold,
+                                style = AromaType.price,
                                 fontSize = 16.sp,
-                                color = AromaError,
+                                color = Cabai800,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${r.expenses.size} catatan biaya",
-                                fontSize = 11.sp,
-                                color = AromaTextSecondary
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Arang700
                             )
                         }
                     }
                 }
             }
 
-            // Period Expenses Breakdown List
             if (r.expenses.isNotEmpty()) {
                 AromaSectionHeader(
-                    overline = "Rincian Biaya",
-                    title = "Pengeluaran Periode Ini",
-                    subtitle = "${r.expenses.size} transaksi tercatat"
+                    overline = "RINCIAN BIAYA",
+                    title = "Pengeluaran periode ini",
+                    subtitle = "${r.expenses.size} pos biaya tercatat"
                 )
 
                 AromaCard(
                     modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 12.dp
+                    containerColor = PlateWhite,
+                    borderColor = Nasi200,
+                    cornerRadius = 16.dp
                 ) {
                     Column(modifier = Modifier.padding(vertical = 4.dp)) {
                         r.expenses.forEachIndexed { idx, exp ->
                             if (idx > 0) {
                                 HorizontalDivider(
                                     modifier = Modifier.padding(horizontal = 16.dp),
-                                    color = AromaDivider
+                                    color = Nasi200
                                 )
                             }
                             Row(
@@ -347,24 +331,22 @@ fun ReportsScreen() {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = exp.description,
-                                        fontSize = 13.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = AromaCharcoal
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = Arang900
                                     )
                                     Text(
                                         text = "${exp.category} · ${exp.date.take(10)}",
-                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
                                         fontSize = 11.sp,
-                                        color = AromaTextMuted
+                                        color = Arang500
                                     )
                                 }
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = formatRupiah(exp.amount),
-                                    fontFamily = FontFamily.Monospace,
+                                    style = AromaType.price,
                                     fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = AromaError
+                                    color = Cabai800
                                 )
                             }
                         }

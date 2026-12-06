@@ -15,21 +15,22 @@ Pengalaman pemesanan makanan berbasis web yang responsif (*mobile-first* hingga 
 
 ### 2. Katalog Menu & Pencarian
 - Menampilkan daftar kategori dan menu dari backend (`GET /api/categories`, `GET /api/products`) sesuai urutan `sortOrder`.
-- Bar kategori *sticky* yang mudah diakses saat menggulir menu.
-- Pencarian menu berdasarkan kata kunci.
+- Bagian **Pilihan Dapur** (*spotlight*) ringkas dengan tab `01 / 02 / 03`, bingkai piring melingkar (*Plate*), dan efek *Kremes* saat menambah item.
+- Bar kategori *scroll-spy* (`CategoryBar`) yang *sticky* saat menggulir menu, lengkap dengan jumlah sajian per kategori.
+- Pencarian menu berdasarkan kata kunci serta filter ketersediaan.
 - Menampilkan foto produk, kategori, nama, deskripsi, harga dalam Rupiah, serta status ketersediaan (*Tersedia* / *Habis*).
 - Modal detail produk untuk memilih kuantitas dan menambahkan catatan khusus per item.
 
-### 3. Keranjang & Checkout
-- Floating cart dock yang menampilkan jumlah item dan total biaya secara langsung.
-- Cart drawer untuk mengubah kuantitas, menghapus item, melihat subtotal per item dan total pembayaran.
+### 3. Nota Pesanan & Checkout
+- `NotaDock` mengambang di bagian bawah layar yang menampilkan jumlah porsi dan total tagihan secara langsung.
+- Drawer **Nota Pesanan** untuk mengubah kuantitas, menghapus item, melihat rekomendasi *Lengkapi Mejamu*, melihat subtotal per item dan total pembayaran.
 - Input nama pemesan (opsional, default `"Pelanggan AROMA"`).
 - Pemilihan metode pembayaran: **QRIS** atau **Bayar di Kasir (Tunai)**.
 
-### 4. Pembayaran & Pelacakan Pesanan Live
+### 4. Pembayaran & Pelacakan Tiket Dapur Live
 - **QRIS:** Menampilkan kode QRIS dan nominal pembayaran; verifikasi pembayaran dilakukan secara manual oleh kasir (bukan verifikasi otomatis gateway).
 - **Tunai di Kasir:** Pesanan berstatus belum dibayar hingga kasir melakukan konfirmasi.
-- Pelacakan pesanan real-time dengan polling otomatis setiap 5 detik (`GET /api/orders/track/:orderNumber`) dan penyimpanan nomor pesanan aktif di `localStorage`.
+- Pelacakan **Tiket Dapur** real-time dengan polling otomatis setiap 5 detik (`GET /api/orders/track/:orderNumber`) dan penyimpanan nomor pesanan aktif di `localStorage`.
 - Menampilkan tahapan progres pesanan, status pembayaran, rincian item, serta tampilan ringkasan struk digital saat pembayaran berstatus `PAID`.
 
 ---
@@ -44,8 +45,8 @@ Aplikasi POS native Android berbasis Jetpack Compose & Material 3.
 - Layar **Profil & Akun** (`ProfileScreen`) untuk melihat informasi akun, status sesi aktif, dan melakukan logout aman (menghentikan layanan monitor notifikasi & membersihkan sesi).
 
 ### 2. Dashboard Operasional (`DashboardScreen`)
-- Menampilkan omzet lunas hari ini, jumlah transaksi lunas, jumlah pesanan selesai hari ini, pesanan aktif dapur, dan jumlah pembayaran menunggu konfirmasi (`GET /api/reports/dashboard`).
-- Akses cepat menuju daftar pesanan, pembayaran, pusat notifikasi, pengelolaan kategori, meja QR, biaya operasional, laporan surplus, dan profil akun.
+- Menampilkan omzet lunas hari ini, jumlah transaksi lunas, jumlah pesanan selesai hari ini, rata-rata transaksi, penghitung status dapur (*Bayar*, *Antre*, *Goreng*, *Siap*), serta **Antrean Prioritas** dengan penanda umur pesanan dan tombol aksi dapur satu ketukan (`GET /api/reports/dashboard`).
+- Akses cepat menuju daftar pesanan, pembayaran, pusat notifikasi, pengelolaan menu, kategori, meja QR, biaya operasional, laporan surplus, dan profil akun.
 
 ### 3. Kasir POS Manual (`CashierOrderScreen`)
 - Pembuatan pesanan langsung dari meja kasir (`POST /api/orders/cashier`).
@@ -83,8 +84,9 @@ Aplikasi POS native Android berbasis Jetpack Compose & Material 3.
 - Tambah, edit, dan hapus kategori menu.
 
 ### 9. Manajemen Meja & QR Code (`TablesScreen`)
-- Menampilkan daftar meja beserta status ketersediaannya.
-- Tambah meja baru, hapus meja, dan lihat tautan URL QR pemesanan pelanggan untuk setiap meja (endpoint edit meja juga tersedia pada backend API).
+- Menampilkan daftar meja beserta status ketersediaannya (`TERISI` / `KOSONG`).
+- Tambah meja baru, hapus meja, dan buka **Kartu QR Meja** berlogo Aroma untuk setiap meja.
+- Mendukung **Cetak QR** langsung ke PDF ukuran A5 via Android `PrintManager`, **Simpan** gambar kartu QR ke perangkat, dan **Bagikan** kartu QR ke aplikasi lain.
 
 ### 10. Pengeluaran Operasional (`ExpensesScreen`)
 - Menampilkan total pengeluaran tercatat dan daftar catatan biaya.

@@ -37,3 +37,7 @@ stop-local.bat
 
 AGENTS.md
 *.tsbuildinfo
+
+# Runtime uploaded product media
+backend/uploads/*
+!backend/uploads/.gitkeep

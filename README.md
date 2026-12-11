@@ -123,7 +123,7 @@ Detailed system architecture and database ERD are available in [docs/ARCHITECTUR
 
 ```text
 kuliner-msme/
-├── .github/workflows/ci.yml             # Parallel GitHub Actions CI (Backend + Customer Web)
+├── .github/workflows/ci.yml             # Parallel GitHub Actions CI (Backend, Customer Web & Android POS)
 ├── admin-android/                       # Native Android POS App (Kotlin + Compose + Material 3)
 │   ├── app/src/main/java/com/kuliner/msme/admin/
 │   │   ├── MainActivity.kt              # Entry point & auth session handling

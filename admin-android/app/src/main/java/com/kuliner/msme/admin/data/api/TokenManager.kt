@@ -3,7 +3,11 @@ package com.kuliner.msme.admin.data.api
 import android.content.Context
 import android.content.SharedPreferences
 
-class TokenManager(context: Context) {
+interface TokenProvider {
+    fun getToken(): String?
+}
+
+class TokenManager(context: Context) : TokenProvider {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("kuliner_pos_prefs", Context.MODE_PRIVATE)
 
@@ -11,7 +15,7 @@ class TokenManager(context: Context) {
         prefs.edit().putString("jwt_token", token).apply()
     }
 
-    fun getToken(): String? {
+    override fun getToken(): String? {
         return prefs.getString("jwt_token", null)
     }
 

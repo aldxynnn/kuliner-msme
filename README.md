@@ -1,313 +1,182 @@
-# AROMA POS — Culinary MSME Self-Ordering & Cashier Operations Platform
+# AROMA POS — Culinary MSME Ordering & Android POS Platform
+
+AROMA POS is a full-stack ordering and cashier operations system built for **AROMA – Ayam Goreng Lengkuas**, a local culinary MSME. It pairs a **native Kotlin / Jetpack Compose Android POS app** for cashiers and kitchen staff with a **React + TypeScript QR self-ordering web app** for diners and a **NestJS + Prisma + PostgreSQL** REST API.
 
 [![CI](https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml/badge.svg)](https://github.com/aldxynnn/kuliner-msme/actions/workflows/ci.yml)
+[![Android](https://img.shields.io/badge/Android_POS-Kotlin%20%7C%20Jetpack%20Compose-3DDC84?logo=android&logoColor=white)](admin-android)
+[![Backend](https://img.shields.io/badge/Backend-NestJS%2010%20%7C%20Prisma%205-E0234E?logo=nestjs&logoColor=white)](backend)
+[![Customer Web](https://img.shields.io/badge/Customer_Web-React%2018%20%7C%20Vite%20%7C%20TS-0284C7?logo=react&logoColor=white)](customer-web)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL%2016-336791?logo=postgresql&logoColor=white)](backend/prisma/schema.prisma)
+[![Release](https://img.shields.io/badge/Release-v1.2.0-1B1411)](https://github.com/aldxynnn/kuliner-msme/releases/tag/v1.2.0)
+[![License](https://img.shields.io/badge/License-MIT-475569)](LICENSE)
 
-[![NestJS](https://img.shields.io/badge/Backend-NestJS_v10-E0234E?logo=nestjs&logoColor=white)](https://nestjs.com)
-[![React](https://img.shields.io/badge/Customer_Web-React_v18-61DAFB?logo=react&logoColor=black)](https://react.dev)
-[![Kotlin](https://img.shields.io/badge/Android_POS-Native_Kotlin-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Jetpack Compose](https://img.shields.io/badge/UI_Framework-Jetpack_Compose-4285F4?logo=android&logoColor=white)](https://developer.android.com/jetpack/compose)
-[![Prisma ORM](https://img.shields.io/badge/Database_ORM-Prisma_v5-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io)
-[![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL_v16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
-[![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind_CSS_v3-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
-[![Cloudinary](https://img.shields.io/badge/Media_Storage-Cloudinary_CDN-3448C5?logo=cloudinary&logoColor=white)](https://cloudinary.com)
-
-**AROMA POS** is an integrated self-ordering and cashier operations platform built for the culinary MSME **AROMA – Ayam Goreng Lengkuas**. Every client connects to a unified **NestJS + Prisma REST API** backed by a single **PostgreSQL** database as the *Single Source of Truth*.
-
-**Live Customer Web Demo:** [https://aroma-ayam-goreng-lengkuas.vercel.app](https://aroma-ayam-goreng-lengkuas.vercel.app)
+- **Live Customer Web App:** [https://aroma-ayam-goreng-lengkuas.vercel.app](https://aroma-ayam-goreng-lengkuas.vercel.app)
+- **Live Backend Health Endpoint:** [https://kuliner-msme-production.up.railway.app/api/health](https://kuliner-msme-production.up.railway.app/api/health)
 
 ---
 
-## Screenshots (TAMPAH Redesign)
+## System Overview
 
-### Customer Web (`customer-web`)
-| Menu & Pilihan Dapur | Nota Pesanan Drawer |
-| :---: | :---: |
-| <img src="docs/screenshots/customer-web-mobile.png" width="280" alt="Customer Web — Menu & Pilihan Dapur" /> | <img src="docs/screenshots/customer-web-nota.png" width="280" alt="Customer Web — Nota Pesanan Drawer" /> |
-
-### Admin Android POS (`admin-android`)
-| Operations Dashboard | Kasir POS | Meja & Kartu QR (Cetak A5 PDF) |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/android-pos-dashboard.png" width="250" alt="Android POS — Operations Dashboard" /> | <img src="docs/screenshots/android-pos-kasir.png" width="250" alt="Android POS — Kasir POS" /> | <img src="docs/screenshots/android-pos-tables-qr.png" width="250" alt="Android POS — Kartu QR Meja & Cetak QR" /> |
-
----
-
-## 1. System Overview
-
-This repository contains three core applications:
-
-| Component | Directory | Target Users | Core Technologies |
+| Application | Directory | Users | Tech Stack |
 | :--- | :--- | :--- | :--- |
-| **Customer Web** | `customer-web/` | Diners (*Makan di sini* via table QR & *Bawa pulang*) | React 18, Vite 5, TypeScript, Tailwind CSS 3, Lucide React |
-| **Admin Android POS** | `admin-android/` | Cashiers & restaurant operations managers | Native Kotlin, Jetpack Compose, Material 3, Retrofit 2, Coil |
-| **Backend REST API** | `backend/` | Centralized API for Web & Android clients | NestJS 10, TypeScript, Prisma ORM 5, PostgreSQL 16, JWT, Multer + Cloudinary |
-
----
-
-## 2. Implemented Features
-
-### Customer Web (`customer-web`)
-
-- **Automatic Table Detection via QR URL:** Automatically reads `?table=Meja 01` when customers scan a table QR code, with manual table input fallback for *Makan di sini* (*Dine In*) orders without a QR parameter.
-- **Order Type Selection:** Supports both *Makan di sini* (*Dine In*) and *Bawa pulang* (*Take Away*) flows directly from the header and Nota drawer.
-- **Compact *Pilihan Dapur* Spotlight & Scroll-Spy Menu:** Featured *Pilihan Dapur* spotlight with quick-switch `01 / 02 / 03` tabs, circular *Plate* dish framing, *Kremes* burst feedback, sticky scroll-spy category rail (`CategoryBar`) with live counts, real-time search, and *Available* / *Sold Out* badges.
-- **Product Details & Kitchen Notes:** Detail modal with quantity controls and per-item special kitchen notes (*Catatan*).
-- **Interactive *Nota Pesanan* Drawer & *NotaDock*:** Perforated-ticket style cart drawer with quantity editing, item removal, *Lengkapi Mejamu* add-on suggestions, optional customer name, and payment method selection (**QRIS** or **Cash / Bayar di Kasir**).
-- **Live *Tiket Dapur* Tracking & Digital Receipt:** Automatic status polling every 5 seconds (`GET /api/orders/track/:orderNumber`), kitchen progress stages, QRIS display for cashier verification, and a digital receipt summary once paid.
-
-### Admin Android POS (`admin-android`)
-
-- **Cashier/Admin Authentication:** JWT-based login (`TokenManager` + `AuthInterceptor`) and **Profile & Account** screen with logout confirmation.
-- **Light Operations Dashboard & Priority Queue:** Real-time summary of today's paid revenue, transaction count, completed orders, average ticket, kitchen stage counters (*Bayar*, *Antre*, *Goreng*, *Siap*), and an **Antrean Prioritas** (*Priority Queue*) with real-time order age badges, one-tap kitchen actions, and quick-access shortcuts.
-- **Manual Kasir POS:** Walk-in order creation for *Di sini* (table picker) and *Bungkus* (*Take Away*) with circular *Plate* menu cards, fast search, category pills, and a bottom-sheet Nota with Cash/QRIS payment and change calculator.
-- **Order Management & Kitchen Workflow:** Status filtering (`Unpaid`, `Queued`, `Cooking`, `Ready`, `Completed`, `Cancelled`), order details, step-by-step kitchen status transitions for paid orders, unpaid order cancellation, and digital receipts.
-- **Payment Confirmation & History:** Unpaid order queue for cashier Cash/QRIS verification alongside a paid transaction history tab.
-- **Menu & Custom Order Management:** Create/edit/delete menu items, real-time availability toggle synced to Customer Web, gallery photo uploads (Cloudinary / local fallback), and custom product ordering (`PATCH /api/products/reorder`).
-- **Category & Table QR Management (`Meja & QR`):** Full CRUD for menu categories and dining tables (`TERISI` / `KOSONG`), plus a branded **Kartu QR Meja** dialog with native A5 PDF **Cetak QR** (`PrintManager`), **Simpan** (save image), and **Bagikan** (share QR card).
-- **Operational Expenses & Surplus Reports:** Daily operational expense tracking and daily/monthly financial surplus reports (*Operational Surplus = Total Paid Revenue − Total Expenses*).
-- **Digital Receipt, Printing & PDF Export:** Branded *Ayam Goreng Lengkuas Aroma* receipt view, direct printing via Android `PrintManager`, and PDF export to `Downloads`.
-- **Incoming Order Alerts & Notification Center:** Background order monitoring via `OrderMonitorService`, unread navigation badges, and a dedicated `NotificationsScreen`.
-
-### Backend REST API (`backend`)
-
-- **Modular NestJS Architecture:** Dedicated modules for `auth`, `categories`, `products`, `tables`, `orders`, `payments`, `expenses`, and `reports`.
-- **Dual-Mode Image Uploads:** Automatically uploads menu photos to Cloudinary when credentials are present, falling back to local `/uploads` during local development.
-- **Security & Data Integrity:** `bcrypt` password hashing, `JwtAuthGuard` route protection, global DTO validation (`ValidationPipe`), and atomic Prisma transactions (`prisma.$transaction`) for critical operations.
-
----
-
-## 3. Visual Identity (TAMPAH Design System)
-
-Customer Web and Admin Android share the unified **TAMPAH** (*Warung Rempah, Dirakit Presisi*) design language and bespoke **Aroma** vector logo (`dark`, `light`, `mono`, and Android Adaptive Icon):
-
-| Token | Hex Code | Usage |
-| :--- | :--- | :--- |
-| **Arang 900** | `#1B1411` | Primary text, masthead accents, NotaDock, navigation bar & ledger headers |
-| **Nasi 100 / Nasi 50** | `#F4ECDD` / `#FBF7EF` | Warm anti-glare canvas, Nota paper surfaces, ticket cards, bottom sheets |
-| **Plate White** | `#FFFFFF` | Circular *Plate* dish framing & high-contrast QR codes |
-| **Sambal 600** | `#C2361F` | Primary actions (`+`, *Kirim pesanan*, *Kasir*, *Cetak QR*) |
-| **Kremes 400** | `#E2A03A` | Gold highlights, *Pilihan Dapur* accents, *Kremes* burst particles |
-| **Daun 600 / Blirik 600 / Cabai 800** | `#2F6B3E` / `#1F4A52` / `#7E1A10` | Paid/ready/detected table, kitchen queue, cancellations & expenses |
-
-Typography uses **Gloock** (display & wordmark), **Plus Jakarta Sans** (UI & body), and **IBM Plex Mono** (ticket IDs, table codes, receipts). Full design specifications are documented in [DESIGN.md](DESIGN.md).
-
----
-
-## 4. System Architecture
+| **Admin Android POS** | [`admin-android/`](admin-android) | Cashiers & outlet managers | Kotlin, Jetpack Compose Material 3, Retrofit 2, OkHttp 4, Coil, Android `PrintManager` |
+| **Customer Web** | [`customer-web/`](customer-web) | Dine-in (table QR) & take-away customers | React 18, TypeScript, Vite 5, Tailwind CSS 3 |
+| **Backend REST API** | [`backend/`](backend) | Unified API & business logic | NestJS 10, Prisma ORM 5, PostgreSQL 16, JWT + bcrypt, Multer + Cloudinary |
 
 ```mermaid
 flowchart TD
-    subgraph Clients["Client Applications"]
-        A["Customer Web\n(React + Vite + Tailwind)"]
-        B["Admin Android POS\n(Kotlin + Jetpack Compose)"]
+    subgraph Clients["Clients"]
+        Android["Admin Android POS (Kotlin + Jetpack Compose)"]
+        Web["Customer Web (React + Vite + Tailwind)"]
     end
 
-    subgraph Server["Backend & Storage"]
-        C["Backend REST API\n(NestJS + Prisma ORM)"]
-        D["PostgreSQL 16\n(Neon / Local Docker)"]
-        E["Media Storage\n(Cloudinary CDN / Local /uploads)"]
+    subgraph Server["Backend & Data"]
+        API["NestJS 10 REST API (/api/*)"]
+        PG[("PostgreSQL 16 (Prisma ORM)")]
+        Media[("Cloudinary CDN / Local /uploads")]
     end
 
-    A -->|REST API| C
-    B -->|Retrofit 2 + JWT| C
-    C -->|Prisma Client| D
-    C -->|Upload Menu Photos| E
-    A -.->|Render Menu Photos| E
-    B -.->|Render Menu Photos| E
+    Android -->|"Retrofit 2 + Bearer JWT"| API
+    Web -->|"REST (Public Menu, Order, Tracking)"| API
+    API -->|"Atomic Prisma Transactions"| PG
+    API -->|"Menu Photo Uploads"| Media
+    Android -.-> Media
+    Web -.-> Media
 ```
 
-Detailed system architecture and database ERD are available in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for data flows and the relational schema diagram.
 
 ---
 
-## 5. Repository Structure
+## Product Screenshots
 
-```text
-kuliner-msme/
-├── .github/workflows/ci.yml             # Parallel GitHub Actions CI (Backend, Customer Web & Android POS)
-├── admin-android/                       # Native Android POS App (Kotlin + Compose + Material 3)
-│   ├── app/src/main/java/com/kuliner/msme/admin/
-│   │   ├── MainActivity.kt              # Entry point & auth session handling
-│   │   ├── data/
-│   │   │   ├── api/                     # ApiService, RetrofitClient, AuthInterceptor, TokenManager
-│   │   │   └── model/                   # Data models & image/QR URL helpers
-│   │   ├── notification/                # OrderMonitorService, NotificationCenter, OrderNotifier
-│   │   └── ui/
-│   │       ├── MainScreen.kt            # Main navigation shell & bottom navigation bar
-│   │       ├── components/              # AromaComponents, NotificationComponents
-│   │       ├── screens/                 # Login, Dashboard, Orders, CashierOrder, Payments,
-│   │       │                            # ManageHub, Products, Categories, Tables, Expenses,
-│   │       │                            # Reports, ReceiptDialog, Notifications, Profile
-│   │       ├── theme/                   # Color.kt, Type.kt, Theme.kt (TAMPAH Design System)
-│   │       └── util/                    # UserDisplay.kt
-│   ├── local.properties.example         # Template for sdk.dir & local aroma.apiBaseUrl
-│   └── app/build.gradle.kts             # BuildConfig API_BASE_URL (default: Railway production)
-│
-├── backend/                             # Backend REST API (NestJS + Prisma ORM)
-│   ├── prisma/                          # schema.prisma, migrations/, seed.ts
-│   ├── src/
-│   │   ├── auth/                        # JWT login, guards, decorators
-│   │   ├── categories/                  # Menu category CRUD
-│   │   ├── products/                    # Product CRUD, photo uploads, stock toggle, reorder
-│   │   ├── tables/                      # Table CRUD & QR ordering link generator
-│   │   ├── orders/                      # Customer/cashier orders, live tracking, kitchen flow, receipts
-│   │   ├── payments/                    # Payment confirmation, unpaid queue, payment history
-│   │   ├── expenses/                    # Operational expense CRUD
-│   │   ├── reports/                     # Dashboard KPIs & daily/monthly surplus reports
-│   │   └── prisma/                      # PrismaService & PrismaModule
-│   ├── .env.example                     # Local backend env template
-│   ├── Dockerfile
-│   └── package.json
-│
-├── customer-web/                        # Customer Ordering Website (React + Vite + Tailwind)
-│   ├── public/                          # favicon.svg, apple-touch-icon.png
-│   ├── src/
-│   │   ├── components/                  # Header, HeroSection, CategoryBar, ProductCard,
-│   │   │                                # ProductDetailModal, CartDrawer, NotaDock,
-│   │   │                                # OrderTrackingModal, brand/ (AromaLogo, Plate, etc.)
-│   │   ├── utils/format.ts              # IDR currency & Indonesian date formatting
-│   │   ├── api.ts                       # REST API client & getImageUrl() resolver
-│   │   ├── types.ts                     # TypeScript interfaces
-│   │   ├── App.tsx                      # Main ordering interface
-│   │   └── index.css                    # Design tokens & transitions
-│   ├── .env.example                     # Local VITE_API_BASE_URL template
-│   ├── Dockerfile
-│   ├── tailwind.config.js
-│   └── package.json
-│
-├── docs/
-│   ├── screenshots/                     # Redesigned Customer Web & Android POS screenshots
-│   ├── ARCHITECTURE.md                  # System architecture & database ERD
-│   └── INSTALLATION.md                  # Local setup guide (Docker, manual, Android Studio)
-├── .env.example                         # Local full-stack environment template
-├── docker-compose.yml                   # PostgreSQL, Backend, and Customer Web orchestration
-├── PROJECT.md                           # Project goals & tech stack summary
-├── FEATURES.md                          # Implemented feature specification & business rules
-├── DESIGN.md                            # TAMPAH visual design system guide for Web & Android
-├── LICENSE                              # MIT License
-└── README.md                            # Main repository documentation
-```
+### Admin Android POS (`admin-android`)
+
+| Operations Dashboard | Cashier POS | Table QR Cards & A5 Printing |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/android-pos-dashboard.png" width="240" alt="Android POS Operations Dashboard" /> | <img src="docs/screenshots/android-pos-kasir.png" width="240" alt="Android POS Cashier Screen" /> | <img src="docs/screenshots/android-pos-tables-qr.png" width="240" alt="Android POS Table QR Cards" /> |
+
+### Customer Web (`customer-web`)
+
+| Table QR Menu & Category Rail | Order Ticket Drawer |
+| :---: | :---: |
+| <img src="docs/screenshots/customer-web-mobile.png" width="260" alt="Customer Web Menu" /> | <img src="docs/screenshots/customer-web-nota.png" width="260" alt="Customer Web Order Drawer" /> |
 
 ---
 
-## 6. Running Locally
+## Core Features
 
-### Option A: Docker Compose (Recommended for Full Stack)
+### Admin Android POS (`admin-android/`)
+- **Cashier & Walk-In POS:** Create dine-in (table picker) or take-away orders with live cart totals, per-item kitchen notes, cash change calculation, and optional immediate payment confirmation (`paymentStatus: "PAID"`).
+- **Kitchen Workflow & Payment Guard:** Filter orders by stage (`Unpaid`, `Queued`, `Cooking`, `Ready`, `Completed`, `Cancelled`). Unpaid orders are prevented from entering kitchen preparation until payment is confirmed.
+- **Payment Confirmation & Audit Trail:** Dedicated unpaid queue for Cash/QRIS confirmation (preventing duplicate confirmations) alongside a paid transaction history log showing which cashier confirmed each payment.
+- **Menu, Categories & Table QR Cards:** CRUD for categories, menu items, live stock availability toggle, custom sort order (`PATCH /api/products/reorder`), Cloudinary photo uploads, and printable A5 PDF table QR cards via Android `PrintManager`.
+- **Expenses & Surplus Reports:** Record daily operational expenses and inspect daily or monthly operating surplus (`Total Paid Revenue − Total Expenses`).
+- **Receipt Printing & Order Alerts:** Branded digital receipts exportable to PDF or printable via `PrintManager`, plus background new-order monitoring (`OrderMonitorService`).
+
+### Customer Web (`customer-web/`)
+- **QR Table Resolution:** Automatically reads `?table=Meja%2001` from scanned table QR links with a manual table fallback for dine-in orders.
+- **Browsing & Cart:** Scroll-spy category bar, live search, real-time stock badges, per-item kitchen notes, and Cash or QRIS payment selection.
+- **Live Order Tracking:** Polls `GET /api/orders/track/:orderNumber` every 5 seconds to show kitchen progress and a digital receipt once paid.
+
+### Backend REST API (`backend/`)
+- **Atomic Prisma Transactions:** Multi-step mutations (cashier paid order creation and payment confirmation + kitchen queue transition) execute inside `prisma.$transaction`.
+- **Health Check (`GET /api/health`):** Verifies live PostgreSQL connectivity (`SELECT 1`) and returns service status and uptime (`503` if the database is unreachable).
+- **Dual-Mode Media Storage:** Uploads menu images to Cloudinary when credentials are configured, falling back to local `/uploads` in development.
+- **Input Validation & Auth:** Global `ValidationPipe` (`whitelist: true`, `transform: true`), `bcrypt` password hashing, and `JwtAuthGuard` on all administrative mutations.
+
+---
+
+## Architecture Decisions & Trade-offs
+
+1. **Single relational PostgreSQL database as source of truth across Web and Android:**
+   - *Why:* Stock toggles, menu price updates, payment confirmations, and kitchen stage changes immediately reflect across both the customer web app and cashier tablets without synchronization conflicts.
+   - *Trade-off:* Cashiers require an active network connection to submit orders and confirm payments; offline POS caching is not yet implemented.
+2. **Short-interval HTTP polling (`5s` customer tracking, background service on Android) instead of WebSockets:**
+   - *Why:* Keeps the NestJS backend stateless and resilient on low-cost single-container hosting where idle WebSocket connections drop behind load balancers.
+   - *Trade-off:* Adds ~3–5 seconds of update latency compared to push notifications or WebSockets, and generates steady polling requests during busy shifts.
+3. **Server-side total calculation & payment guard (`OrdersService` / `PaymentsService`):**
+   - *Why:* Client carts submit only `productId` and `quantity`; the backend looks up authoritative prices and availability in PostgreSQL and enforces that unpaid orders cannot advance into kitchen preparation.
+   - *Trade-off:* Price snapshots are copied into `OrderDetail` at order time, so historical receipts remain accurate even when menu prices change later.
+4. **Domain logic extraction (`PosDomainLogic.kt` + `TokenProvider` interface) in Android:**
+   - *Why:* Separating cart math, cash change calculation, kitchen transition rules, and token retrieval from Jetpack Compose screens and Android `SharedPreferences` enables fast JVM unit testing without an emulator.
+
+---
+
+## Known Limitations
+
+- **No offline Android POS mode:** The Android app calls the REST API directly via Retrofit and does not queue walk-in orders locally if Wi-Fi/cellular drops.
+- **Polling-based real-time updates:** Customer order tracking and Android incoming-order alerts poll the API rather than using WebSockets or Firebase Cloud Messaging (FCM).
+- **Single-outlet data model:** Categories, products, tables, orders, and expenses assume one restaurant branch rather than a multi-tenant franchise hierarchy.
+- **Thermal ESC/POS Bluetooth printing not included:** Receipts and table QR cards print via Android's standard `PrintManager` / PDF pipeline rather than direct Bluetooth ESC/POS commands.
+- **Permissive CORS default (`origin: '*'`):** Simplifies local development and mobile access; production deployments behind a fixed web origin should restrict `CORS` to explicit allowlisted domains.
+
+---
+
+## API Endpoint Summary (`/api`)
+
+| Module | Endpoints | Auth |
+| :--- | :--- | :--- |
+| **Health** | `GET /api/health` | Public |
+| **Auth** | `POST /api/auth/login`, `GET /api/auth/me` | Public login / JWT |
+| **Categories** | `GET /api/categories`, `GET /:id`, `POST`, `PUT /:id`, `DELETE /:id` | Public GET, JWT mutations |
+| **Products** | `GET /api/products`, `GET /:id`, `POST`, `PUT /:id`, `PATCH /:id/availability`, `PATCH /reorder`, `POST /upload`, `DELETE /:id` | Public GET, JWT mutations |
+| **Tables** | `GET /api/tables`, `GET /by-number/:tableNumber`, `GET /:id`, `POST`, `PUT /:id`, `DELETE /:id` | Public GET, JWT mutations |
+| **Orders** | `POST /api/orders`, `POST /cashier`, `GET`, `GET /track/:orderNumber`, `GET /:id`, `GET /:id/receipt`, `PATCH /:id/status`, `POST /:id/cancel` | Public customer create & track; JWT cashier/admin |
+| **Payments** | `POST /api/payments/confirm`, `GET /api/payments/unpaid`, `GET /api/payments/history` | JWT |
+| **Expenses** | `GET /api/expenses`, `GET /:id`, `POST`, `PUT /:id`, `DELETE /:id` | JWT |
+| **Reports** | `GET /api/reports/dashboard`, `GET /api/reports/financial?period=daily\|monthly` | JWT |
+
+---
+
+## Automated Tests & CI
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs three parallel jobs on every push and pull request to `main`:
+
+| Stack | Checks | Test Count | Command |
+| :--- | :--- | :---: | :--- |
+| **Backend (`backend/`)** | Prisma client generation, Jest unit & HTTP integration tests (`OrdersService`, `PaymentsService`, `ReportsService`, `HealthController`), TypeScript build | **15 tests** | `cd backend && npx prisma generate && npm test && npm run build` |
+| **Android POS (`admin-android/`)** | JUnit 4 + OkHttp `MockWebServer` unit tests (`PosDomainLogic`, `ModelsAndUrlFormatter`, `AuthInterceptor`) & Debug APK build | **11 unit tests** | `cd admin-android && gradle testDebugUnitTest assembleDebug` |
+| **Customer Web (`customer-web/`)** | TypeScript typecheck (`tsc`) & Vite production build | Build check | `cd customer-web && npm run build` |
+
+---
+
+## Running Locally
+
+### Option 1 — Docker Compose
 
 ```bash
-# 1. Clone the repository
-git clone https://github.com/aldxynnn/kuliner-msme.git
-cd kuliner-msme
-
-# 2. Copy environment configuration
 cp .env.example .env
-
-# 3. Build and start PostgreSQL, Backend, and Customer Web
 docker compose up --build -d
-
-# 4. Seed initial data (idempotent)
 docker compose exec backend npm run prisma:seed
 ```
 
-Local service endpoints:
-- **Customer Web:** `http://localhost:5173` (test table QR: `http://localhost:5173/?table=Meja%2001`)
-- **Backend API:** `http://localhost:3000/api/products`
+- Customer Web: `http://localhost:5173` (test table QR: `http://localhost:5173/?table=Meja%2001`)
+- Backend Health: `http://localhost:3000/api/health`
 
-### Option B: Run Backend & Customer Web Without Docker
+### Option 2 — Manual Local Run
 
 ```bash
-# 1. Backend (ensure PostgreSQL is running & copy .env template)
+# Backend
 cd backend
-cp .env.example .env    # adjust DATABASE_URL / DIRECT_URL if needed
+cp .env.example .env
 npm install
 npx prisma generate
 npx prisma migrate deploy
-npx prisma db seed      # automatically loads .env & seeds idempotently
-npm run build
-npm run start:dev       # or: node dist/src/main.js
+npx prisma db seed
+npm test
+npm run start:dev
 
-# 2. Customer Web (separate terminal)
+# Customer Web (separate terminal)
 cd customer-web
-cp .env.example .env    # VITE_API_BASE_URL=http://localhost:3000/api
+cp .env.example .env
 npm install
-npm run dev             # available at http://localhost:5173
+npm run dev
 ```
 
-### Running Admin Android (`admin-android`)
-1. Copy `admin-android/local.properties.example` to `admin-android/local.properties` and set `sdk.dir` (or let Android Studio generate it automatically when opening `admin-android/`).
-2. `BuildConfig.API_BASE_URL` in `admin-android/app/build.gradle.kts` is configured per build type:
-   - **Debug (default):** `https://kuliner-msme-production.up.railway.app/api/`
-   - **Local override (optional in `admin-android/local.properties`):** add `aroma.apiBaseUrl=http://10.0.2.2:3000/api/` for Emulator or `http://<LOCAL-PC-IP>:3000/api/` for physical devices on the same Wi-Fi
-   - **Release:** `https://kuliner-msme-production.up.railway.app/api/`
-3. Run the app on an Emulator/physical device and sign in with the seeded development accounts:
-   - Admin: `admin@kuliner.com` / `admin123`
-   - Cashier: `kasir@kuliner.com` / `kasir123`
+### Android POS (`admin-android/`)
+1. Copy `admin-android/local.properties.example` to `admin-android/local.properties` and set `sdk.dir`.
+2. By default, `BuildConfig.API_BASE_URL` points to the live Railway API. To target a local backend, add `aroma.apiBaseUrl=http://10.0.2.2:3000/api/` (emulator) in `admin-android/local.properties`.
+3. Seeded local dev accounts: `admin@kuliner.com` / `admin123` and `kasir@kuliner.com` / `kasir123`.
 
-Full installation steps, Prisma Studio usage, and troubleshooting are documented in [docs/INSTALLATION.md](docs/INSTALLATION.md).
-
----
-
-## 7. Environment Configuration
-
-`.env.example` provides the baseline local development variables:
-
-```env
-# Database Configuration (Docker Compose / PostgreSQL)
-POSTGRES_USER=kuliner_user
-POSTGRES_PASSWORD=kuliner_pass
-POSTGRES_DB=kuliner_db
-POSTGRES_PORT=5433
-DATABASE_URL="postgresql://kuliner_user:kuliner_pass@localhost:5433/kuliner_db?schema=public"
-DIRECT_URL="postgresql://kuliner_user:kuliner_pass@localhost:5433/kuliner_db?schema=public"
-
-# Backend Configuration
-PORT=3000
-JWT_SECRET=kuliner_msme_jwt_secret_dev_key_2025
-FRONTEND_URL=http://localhost:5173
-
-# Frontend Configuration (Build-time Vite API URL)
-VITE_API_BASE_URL=http://localhost:3000/api
-```
-
-For production cloud image uploads, add the optional Cloudinary credentials to the backend environment (never commit real secrets to Git):
-
-```env
-CLOUDINARY_CLOUD_NAME=<cloud_name>
-CLOUDINARY_API_KEY=<api_key>
-CLOUDINARY_API_SECRET=<api_secret>
-```
-
----
-
-## 8. API Endpoint Summary (`/api`)
-
-| Module | Methods & Paths | Auth | Description |
-| :--- | :--- | :--- | :--- |
-| **Auth** | `POST /api/auth/login`, `GET /api/auth/me` | Public / JWT | Cashier/admin login & active user profile |
-| **Categories** | `GET /api/categories`, `GET /api/categories/:id`, `POST /api/categories`, `PUT /api/categories/:id`, `DELETE /api/categories/:id` | Public GET, JWT Mutations | Menu category management |
-| **Products** | `GET /api/products`, `GET /api/products/:id`, `POST /api/products`, `PUT /api/products/:id`, `PATCH /api/products/:id/availability`, `PATCH /api/products/reorder`, `POST /api/products/upload`, `DELETE /api/products/:id` | Public GET, JWT Mutations | Menu catalog, photo upload, stock toggle, and custom ordering |
-| **Tables** | `GET /api/tables`, `GET /api/tables/by-number/:tableNumber`, `GET /api/tables/:id`, `POST /api/tables`, `PUT /api/tables/:id`, `DELETE /api/tables/:id` | Public GET, JWT Mutations | Dining table & QR ordering URL management |
-| **Orders** | `POST /api/orders`, `POST /api/orders/cashier`, `GET /api/orders`, `GET /api/orders/track/:orderNumber`, `GET /api/orders/:id`, `GET /api/orders/:id/receipt`, `PATCH /api/orders/:id/status`, `POST /api/orders/:id/cancel` | Public Customer, JWT Cashier/Admin | Ordering, live tracking, kitchen transitions, cancellations, and receipts |
-| **Payments** | `POST /api/payments/confirm`, `GET /api/payments/unpaid`, `GET /api/payments/history` | JWT | Payment confirmation & paid transaction history |
-| **Expenses** | `GET /api/expenses`, `GET /api/expenses/:id`, `POST /api/expenses`, `PUT /api/expenses/:id`, `DELETE /api/expenses/:id` | JWT | Operational expense tracking |
-| **Reports** | `GET /api/reports/dashboard`, `GET /api/reports/financial?period=daily\|monthly` | JWT | Dashboard KPIs & daily/monthly operational surplus reports |
-
----
-
-## 9. Production Deployment
-
-| Component | Platform | Endpoint / URL |
-| :--- | :--- | :--- |
-| **Customer Web** | Vercel | `https://aroma-ayam-goreng-lengkuas.vercel.app` |
-| **Backend REST API** | Railway | `https://kuliner-msme-production.up.railway.app/api` |
-| **Database** | Neon PostgreSQL | Serverless PostgreSQL (Pooled + Direct URL) |
-| **Media Storage** | Cloudinary CDN | Production menu image storage |
-
----
-
-## 10. Related Documentation
-
-- [PROJECT.md](PROJECT.md) — Project goals, actual tech stack, and scope.
-- [FEATURES.md](FEATURES.md) — Implemented feature specification & business rules.
-- [DESIGN.md](DESIGN.md) — TAMPAH visual design system for Web & Android.
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Architecture diagrams, data flows, and database ERD.
-- [docs/INSTALLATION.md](docs/INSTALLATION.md) — Local setup guide for Docker, database, and Android Studio.
+See [docs/INSTALLATION.md](docs/INSTALLATION.md) and [FEATURES.md](FEATURES.md) for additional setup details and business rules.

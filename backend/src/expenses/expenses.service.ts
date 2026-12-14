@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateExpenseDto, UpdateExpenseDto } from './dto/create-expense.dto';
 
@@ -9,9 +9,13 @@ export class ExpensesService {
   async findAll(date?: string) {
     const where: any = {};
     if (date) {
-      const startDate = new Date(date);
+      const parsed = new Date(date);
+      if (Number.isNaN(parsed.getTime())) {
+        throw new BadRequestException('Format tanggal tidak valid');
+      }
+      const startDate = new Date(parsed);
       startDate.setHours(0, 0, 0, 0);
-      const endDate = new Date(date);
+      const endDate = new Date(parsed);
       endDate.setHours(23, 59, 59, 999);
       where.date = {
         gte: startDate,

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { PaymentStatus, OrderStatus } from '@prisma/client';
 
@@ -63,6 +63,9 @@ export class ReportsService {
     let endDate: Date;
 
     const baseDate = dateStr ? new Date(dateStr) : new Date();
+    if (Number.isNaN(baseDate.getTime())) {
+      throw new BadRequestException('Format tanggal tidak valid');
+    }
 
     if (period === 'monthly') {
       startDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), 1, 0, 0, 0, 0);

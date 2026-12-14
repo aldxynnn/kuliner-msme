@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { ReportsService } from './reports.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -71,5 +72,11 @@ describe('ReportsService', () => {
     expect(report.startDate.getDate()).toBe(1);
     expect(report.endDate.getDate()).toBe(31);
     expect(report.operatingSurplus).toBe(-40000);
+  });
+
+  it('rejects invalid date parameters cleanly with BadRequestException', async () => {
+    await expect(service.getFinancialReport('daily', 'invalid-date')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });

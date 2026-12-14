@@ -1,4 +1,4 @@
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { OrderStatus, OrderType, PaymentMethod, PaymentStatus } from '@prisma/client';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
@@ -222,5 +222,53 @@ describe('OrdersService', () => {
     expect(receipt.tableName).toBe('Meja 03');
     expect(receipt.items).toHaveLength(2);
     expect(receipt.total).toBe(30000);
+  });
+
+  it('rejects unauthenticated PAID order creation when confirmedByUserId is omitted', async () => {
+    await expect(
+      service.createOrder({
+        orderType: OrderType.TAKE_AWAY,
+        paymentMethod: PaymentMethod.CASH,
+        paymentStatus: 'PAID',
+        items: [{ productId: 'prod-1', quantity: 1 }],
+      } as any),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('rejects dine-in orders referencing a non-existent tableId', async () => {
+    prisma.table.findUnique.mockResolvedValueOnce(null);
+
+    await expect(
+      service.createOrder({
+        orderType: OrderType.DINE_IN,
+        tableId: 'missing-table-id',
+        paymentMethod: PaymentMethod.QRIS,
+        items: [{ productId: 'prod-1', quantity: 1 }],
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('enforces forward-only kitchen state transitions and rejects invalid date filters', async () => {
+    prisma.order.findUnique.mockResolvedValueOnce({
+      id: 'ord-done',
+      paymentStatus: PaymentStatus.PAID,
+      orderStatus: OrderStatus.SELESAI,
+    });
+    await expect(
+      service.updateOrderStatus('ord-done', { orderStatus: OrderStatus.DIPROSES }),
+    ).rejects.toThrow(BadRequestException);
+
+    prisma.order.findUnique.mockResolvedValueOnce({
+      id: 'ord-cooking',
+      paymentStatus: PaymentStatus.PAID,
+      orderStatus: OrderStatus.DIPROSES,
+    });
+    await expect(
+      service.updateOrderStatus('ord-cooking', { orderStatus: OrderStatus.MENUNGGU_DIPROSES }),
+    ).rejects.toThrow(BadRequestException);
+
+    await expect(service.findAll(undefined, undefined, 'not-a-date')).rejects.toThrow(
+      BadRequestException,
+    );
   });
 });

@@ -1,4 +1,4 @@
-import { IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
+import { ArrayNotEmpty, IsArray, IsBoolean, IsInt, IsNotEmpty, IsOptional, IsString, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateProductDto {
@@ -24,7 +24,6 @@ export class CreateProductDto {
   image?: string;
 
   @IsOptional()
-  @Type(() => Boolean)
   @IsBoolean()
   isAvailable?: boolean;
 
@@ -58,7 +57,6 @@ export class UpdateProductDto {
   image?: string;
 
   @IsOptional()
-  @Type(() => Boolean)
   @IsBoolean()
   isAvailable?: boolean;
 
@@ -75,6 +73,7 @@ export class ToggleAvailabilityDto {
 
 export class ReorderProductsDto {
   @IsArray()
+  @ArrayNotEmpty({ message: 'Daftar produk wajib diisi' })
   @IsString({ each: true })
   productIds: string[];
 }

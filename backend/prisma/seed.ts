@@ -1,7 +1,14 @@
 import { PrismaClient, Role } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import * as fs from 'fs';
+import * as path from 'path';
 
 const prisma = new PrismaClient();
+
+function resolveSeedImage(relativePath: string): string | null {
+  const localFile = path.join(process.cwd(), relativePath.replace(/^\/+/, ''));
+  return fs.existsSync(localFile) ? relativePath : null;
+}
 
 async function main() {
   console.log('Seeding initial data safely (create-missing-only) for AROMA...');
@@ -151,7 +158,12 @@ async function main() {
       where: { name: p.name },
     });
     if (!existing) {
-      await prisma.product.create({ data: p });
+      await prisma.product.create({
+        data: {
+          ...p,
+          image: resolveSeedImage(p.image),
+        },
+      });
       console.log(`Product created: ${p.name}`);
     } else {
       console.log(`Product already exists: ${p.name}. Skipping update.`);

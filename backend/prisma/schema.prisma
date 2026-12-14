@@ -72,6 +72,8 @@ model Product {
   createdAt   DateTime      @default(now())
   updatedAt   DateTime      @updatedAt
   orderDetails OrderDetail[]
+
+  @@index([categoryId, sortOrder])
 }
 
 model Table {
@@ -101,6 +103,11 @@ model Order {
   updatedAt     DateTime      @updatedAt
   orderDetails  OrderDetail[]
   payments      Payment[]
+
+  @@index([orderStatus])
+  @@index([paymentStatus, createdAt])
+  @@index([createdAt])
+  @@index([tableId])
 }
 
 model OrderDetail {
@@ -114,6 +121,8 @@ model OrderDetail {
   quantity    Int
   notes       String?
   subtotal    Int
+
+  @@index([orderId])
 }
 
 model Payment {
@@ -127,6 +136,9 @@ model Payment {
   confirmedByUserId String?
   confirmedByUser   User?         @relation(fields: [confirmedByUserId], references: [id], onDelete: SetNull)
   createdAt         DateTime      @default(now())
+
+  @@index([orderId])
+  @@index([status, confirmedAt])
 }
 
 model Expense {
@@ -138,4 +150,6 @@ model Expense {
   notes       String?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([date])
 }

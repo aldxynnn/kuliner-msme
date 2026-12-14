@@ -34,5 +34,5 @@ COPY --from=builder /app/uploads ./uploads
 ENV NODE_ENV=production
 EXPOSE 3000
 
-# Run Prisma migration deploy on startup, then start production server
-CMD npx prisma migrate deploy && node dist/src/main.js
+# Run Prisma migration deploy on startup, then exec production server for clean SIGTERM handling
+CMD ["sh", "-c", "npx prisma migrate deploy && exec node dist/src/main.js"]

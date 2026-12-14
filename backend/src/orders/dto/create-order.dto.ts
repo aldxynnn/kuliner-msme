@@ -1,10 +1,12 @@
 import {
+  ArrayNotEmpty,
   IsArray,
   IsEnum,
   IsInt,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -18,6 +20,7 @@ export class OrderItemDto {
 
   @IsInt()
   @Min(1, { message: 'Jumlah minimal 1' })
+  @Max(99, { message: 'Jumlah maksimal 99 per item' })
   quantity: number;
 
   @IsString()
@@ -49,23 +52,35 @@ export class CreateOrderDto {
   notes?: string;
 
   @IsArray()
+  @ArrayNotEmpty({ message: 'Pesanan harus memiliki minimal 1 item produk' })
   @ValidateNested({ each: true })
   @Type(() => OrderItemDto)
   items: OrderItemDto[];
+}
 
+export class CreateCashierOrderDto extends CreateOrderDto {
   @IsOptional()
   @IsEnum(['PENDING', 'PAID'])
   paymentStatus?: 'PENDING' | 'PAID';
 }
 
 export class UpdateOrderStatusDto {
-  @IsEnum([
-    'MENUNGGU_PEMBAYARAN',
-    'MENUNGGU_DIPROSES',
-    'DIPROSES',
-    'SIAP_DISAJIKAN',
-    'SELESAI',
-    'DIBATALKAN',
-  ], { message: 'Status pesanan tidak valid' })
-  orderStatus: 'MENUNGGU_PEMBAYARAN' | 'MENUNGGU_DIPROSES' | 'DIPROSES' | 'SIAP_DISAJIKAN' | 'SELESAI' | 'DIBATALKAN';
+  @IsEnum(
+    [
+      'MENUNGGU_PEMBAYARAN',
+      'MENUNGGU_DIPROSES',
+      'DIPROSES',
+      'SIAP_DISAJIKAN',
+      'SELESAI',
+      'DIBATALKAN',
+    ],
+    { message: 'Status pesanan tidak valid' },
+  )
+  orderStatus:
+    | 'MENUNGGU_PEMBAYARAN'
+    | 'MENUNGGU_DIPROSES'
+    | 'DIPROSES'
+    | 'SIAP_DISAJIKAN'
+    | 'SELESAI'
+    | 'DIBATALKAN';
 }

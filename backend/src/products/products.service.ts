@@ -47,6 +47,11 @@ export class ProductsService {
   }
 
   async create(dto: CreateProductDto, imageUrl?: string) {
+    const category = await this.prisma.category.findUnique({ where: { id: dto.categoryId } });
+    if (!category) {
+      throw new NotFoundException('Kategori tidak ditemukan');
+    }
+
     const maxProduct = await this.prisma.product.findFirst({
       where: { categoryId: dto.categoryId },
       orderBy: { sortOrder: 'desc' },
@@ -68,6 +73,13 @@ export class ProductsService {
 
   async update(id: string, dto: UpdateProductDto, imageUrl?: string) {
     await this.findOne(id);
+    if (dto.categoryId) {
+      const category = await this.prisma.category.findUnique({ where: { id: dto.categoryId } });
+      if (!category) {
+        throw new NotFoundException('Kategori tidak ditemukan');
+      }
+    }
+
     const dataToUpdate: any = { ...dto };
     if (imageUrl) {
       dataToUpdate.image = imageUrl;

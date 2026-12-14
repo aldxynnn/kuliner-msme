@@ -28,61 +28,36 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.api.TokenManager
-import com.kuliner.msme.admin.data.model.LoginRequest
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kuliner.msme.admin.BuildConfig
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
+import com.kuliner.msme.admin.ui.viewmodel.SessionViewModel
 
 @Composable
 fun LoginScreen(
     onLoginSuccess: () -> Unit
 ) {
     val context = LocalContext.current
-    val tokenManager = remember { TokenManager(context) }
-    val scope = rememberCoroutineScope()
+    val sessionViewModel: SessionViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by sessionViewModel.uiState.collectAsState()
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
 
-    var email by remember { mutableStateOf("admin@kuliner.com") }
-    var password by remember { mutableStateOf("admin123") }
+    var email by remember { mutableStateOf(if (BuildConfig.DEBUG) "admin@kuliner.com" else "") }
+    var password by remember { mutableStateOf(if (BuildConfig.DEBUG) "admin123" else "") }
     var passwordVisible by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
-    var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    val isLoading = uiState.isLoggingIn
+    val errorMessage = uiState.loginError
 
     fun handleLogin() {
-        if (email.isBlank() || password.isBlank()) {
-            errorMessage = "Email dan kata sandi wajib diisi."
-            return
-        }
-        if (isLoading) return
-
-        errorMessage = null
         keyboard?.hide()
         focusManager.clearFocus()
-        isLoading = true
-
-        scope.launch {
-            try {
-                val response = RetrofitClient
-                    .getApiService(context)
-                    .login(LoginRequest(email.trim(), password.trim()))
-
-                if (response.isSuccessful && response.body() != null) {
-                    val body = response.body()!!
-                    tokenManager.saveToken(body.token)
-                    tokenManager.saveUserEmail(body.user.email)
-                    onLoginSuccess()
-                } else {
-                    errorMessage = "Email atau kata sandi belum cocok."
-                }
-            } catch (e: Exception) {
-                errorMessage = "Tidak bisa terhubung ke server. Cek koneksi internet dulu."
-            } finally {
-                isLoading = false
-            }
-        }
+        sessionViewModel.login(email, password, onLoginSuccess)
     }
 
     Box(
@@ -171,7 +146,7 @@ fun LoginScreen(
                         value = email,
                         onValueChange = {
                             email = it
-                            errorMessage = null
+                            sessionViewModel.clearLoginError()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -204,7 +179,7 @@ fun LoginScreen(
                         value = password,
                         onValueChange = {
                             password = it
-                            errorMessage = null
+                            sessionViewModel.clearLoginError()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -245,7 +220,7 @@ fun LoginScreen(
 
                     if (errorMessage != null) {
                         Spacer(Modifier.height(16.dp))
-                        AromaFeedbackBanner(message = errorMessage!!, isError = true)
+                        AromaFeedbackBanner(message = errorMessage, isError = true)
                     }
 
                     Spacer(Modifier.height(24.dp))

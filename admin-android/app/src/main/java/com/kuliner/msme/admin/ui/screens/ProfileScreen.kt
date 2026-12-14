@@ -23,12 +23,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.api.TokenManager
 import com.kuliner.msme.admin.data.model.User
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.friendlyUserName
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
+import com.kuliner.msme.admin.ui.viewmodel.SessionViewModel
 
 @Composable
 fun ProfileScreen(
@@ -37,25 +39,17 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val tokenManager = remember { TokenManager(context) }
-    var profile by remember { mutableStateOf(user) }
-    var isLoading by remember { mutableStateOf(user == null) }
+    val sessionViewModel: SessionViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val sessionState by sessionViewModel.uiState.collectAsState()
+    val profile = user ?: sessionState.currentUser
+    val isLoading = user == null && sessionState.isLoadingProfile
     var showLogoutDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(user) {
-        if (user != null) {
-            profile = user
-            isLoading = false
-            return@LaunchedEffect
-        }
-        isLoading = true
-        try {
-            val response = RetrofitClient.getApiService(context).getMe()
-            if (response.isSuccessful) {
-                profile = response.body()
-            }
-        } catch (_: Exception) {
-        } finally {
-            isLoading = false
+        if (user == null && sessionState.currentUser == null) {
+            sessionViewModel.loadCurrentUser()
         }
     }
 
@@ -63,7 +57,11 @@ fun ProfileScreen(
     val displayEmail = profile?.email?.takeIf { it.isNotBlank() }
         ?: tokenManager.getUserEmail()
         ?: "Belum tersedia"
-    val roleLabel = "Kasir"
+    val roleLabel = when (profile?.role?.uppercase()) {
+        "ADMIN" -> "Admin / Pemilik"
+        "CASHIER" -> "Kasir"
+        else -> "Kasir"
+    }
     val sessionStatus = if (tokenManager.getToken().isNullOrBlank()) "Tidak aktif" else "Shift aktif"
     val initial = displayName.trim().firstOrNull()?.uppercase() ?: "A"
 

@@ -23,14 +23,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.User
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.notification.NotificationCenter
 import com.kuliner.msme.admin.notification.OrderAlerts
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.screens.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.friendlyUserName
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
+import com.kuliner.msme.admin.ui.viewmodel.SessionViewModel
 import kotlinx.coroutines.delay
 
 sealed class Screen(
@@ -63,19 +64,18 @@ fun MainScreen(
         }
     }
     val context = LocalContext.current
+    val sessionViewModel: SessionViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val sessionState by sessionViewModel.uiState.collectAsState()
+    val currentUser = sessionState.currentUser
 
     val notifications by NotificationCenter.notifications.collectAsState()
     val unreadNotifications = notifications.count { !it.isRead }
 
-    var currentUser by remember { mutableStateOf<User?>(null) }
-
     LaunchedEffect(Unit) {
-        try {
-            val response = RetrofitClient.getApiService(context).getMe()
-            if (response.isSuccessful) {
-                currentUser = response.body()
-            }
-        } catch (_: Exception) {
+        if (currentUser == null) {
+            sessionViewModel.loadCurrentUser()
         }
     }
 

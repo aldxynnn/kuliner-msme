@@ -22,36 +22,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.FinancialReport
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.ManageViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 @Composable
 fun ReportsScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: ManageViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
 
     var period by remember { mutableStateOf("daily") } // "daily" or "monthly"
-    var report by remember { mutableStateOf<FinancialReport?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
+    val report = uiState.report
+    val isLoading = uiState.isLoadingReport
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.getFinancialReport(period = period)
-                if (res.isSuccessful && res.body() != null) {
-                    report = res.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    fun loadData() = viewModel.loadFinancialReport(period)
 
     LaunchedEffect(period) { loadData() }
 
@@ -115,7 +104,7 @@ fun ReportsScreen() {
                 subtitle = "Ketuk muat ulang untuk mengambil ringkasan kas terbaru."
             )
         } else {
-            val r = report!!
+            val r = report
             val isNegative = r.operatingSurplus < 0
 
             // Bright Executive Surplus Card (zero heavy charcoal block!)

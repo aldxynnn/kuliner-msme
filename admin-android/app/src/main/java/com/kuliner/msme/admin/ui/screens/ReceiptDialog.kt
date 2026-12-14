@@ -1,12 +1,15 @@
 package com.kuliner.msme.admin.ui.screens
 
+import android.content.ContentValues
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.pdf.PdfDocument
+import android.os.Build
 import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.provider.MediaStore
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
@@ -167,14 +170,35 @@ fun ReceiptDialog(
             pdfDocument.finishPage(page)
 
             val fileName = "Struk-AROMA-${receipt.orderNumber}.pdf"
-            val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-            if (!downloadsDir.exists()) downloadsDir.mkdirs()
-            val file = File(downloadsDir, fileName)
-
-            pdfDocument.writeTo(FileOutputStream(file))
-            pdfDocument.close()
-
-            Toast.makeText(context, "PDF disimpan di Downloads/$fileName", Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                    put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
+                    put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Aroma POS")
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                    ?: throw IllegalStateException("Gagal membuat file di Downloads")
+                resolver.openOutputStream(uri)?.use { out ->
+                    pdfDocument.writeTo(out)
+                } ?: throw IllegalStateException("Gagal menulis file PDF")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                pdfDocument.close()
+                Toast.makeText(context, "PDF disimpan di Downloads/Aroma POS/$fileName", Toast.LENGTH_LONG).show()
+            } else {
+                @Suppress("DEPRECATION")
+                val downloadsDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                if (!downloadsDir.exists()) downloadsDir.mkdirs()
+                val file = File(downloadsDir, fileName)
+                FileOutputStream(file).use { out ->
+                    pdfDocument.writeTo(out)
+                }
+                pdfDocument.close()
+                Toast.makeText(context, "PDF disimpan di Downloads/$fileName", Toast.LENGTH_LONG).show()
+            }
         } catch (e: Exception) {
             Toast.makeText(context, "Gagal menyimpan PDF: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
         }

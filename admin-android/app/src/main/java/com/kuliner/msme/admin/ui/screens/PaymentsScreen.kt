@@ -22,79 +22,46 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.ConfirmPaymentRequest
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.Order
-import com.kuliner.msme.admin.data.model.Payment
+import com.kuliner.msme.admin.domain.CashierCalculator
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.friendlyUserName
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.PaymentsViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PaymentsScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: PaymentsViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
 
     var selectedTab by remember { mutableStateOf(0) } // 0 = Unpaid, 1 = History
     var methodFilter by remember { mutableStateOf<String?>(null) } // null, "CASH", "QRIS"
-    var unpaidOrders by remember { mutableStateOf<List<Order>>(emptyList()) }
-    var paymentHistory by remember { mutableStateOf<List<Payment>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var message by remember { mutableStateOf<String?>(null) }
-    var isErrorMessage by remember { mutableStateOf(false) }
+    val unpaidOrders = uiState.unpaidOrders
+    val paymentHistory = uiState.paymentHistory
+    val isLoading = uiState.isLoading
+    val message = uiState.feedbackMessage
+    val isErrorMessage = uiState.isFeedbackError
 
     var orderToConfirm by remember { mutableStateOf<Order?>(null) }
     var cashReceivedText by remember { mutableStateOf("") }
-    var isConfirming by remember { mutableStateOf(false) }
+    val isConfirming = uiState.isConfirming
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                if (selectedTab == 0) {
-                    val res = api.getUnpaidOrders()
-                    if (res.isSuccessful && res.body() != null) unpaidOrders = res.body()!!
-                } else {
-                    val res = api.getPaymentHistory()
-                    if (res.isSuccessful && res.body() != null) paymentHistory = res.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    fun loadData() = viewModel.loadTab(selectedTab)
 
     LaunchedEffect(selectedTab) {
-        message = null
+        viewModel.clearFeedback()
         loadData()
     }
 
     fun handleConfirmPayment(orderId: String) {
-        if (isConfirming) return
-        isConfirming = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.confirmPayment(ConfirmPaymentRequest(orderId))
-                if (res.isSuccessful) {
-                    orderToConfirm = null
-                    isErrorMessage = false
-                    message = "Pembayaran terkonfirmasi LUNAS dan masuk antrean dapur."
-                    loadData()
-                } else {
-                    isErrorMessage = true
-                    message = "Gagal mengonfirmasi. Pembayaran mungkin sudah lunas."
-                }
-            } catch (_: Exception) {
-                isErrorMessage = true
-                message = "Koneksi bermasalah saat mengonfirmasi pembayaran."
-            } finally {
-                isConfirming = false
-            }
+        viewModel.confirmPayment(orderId, selectedTab) {
+            orderToConfirm = null
         }
     }
 
@@ -174,7 +141,7 @@ fun PaymentsScreen() {
 
         if (message != null) {
             AromaFeedbackBanner(
-                message = message!!,
+                message = message,
                 isError = isErrorMessage,
                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
             )
@@ -426,7 +393,7 @@ fun PaymentsScreen() {
     if (orderToConfirm != null) {
         val target = orderToConfirm!!
         val receivedAmount = cashReceivedText.filter { it.isDigit() }.toIntOrNull() ?: 0
-        val changeAmount = (receivedAmount - target.total).coerceAtLeast(0)
+        val changeAmount = CashierCalculator.calculateCashChange(target.total, receivedAmount) ?: 0
         val isCash = target.paymentMethod == "CASH"
         val quickNominals = remember(target.total) { buildSmartCashNominals(target.total) }
 

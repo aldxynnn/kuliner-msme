@@ -7,11 +7,18 @@ interface TokenProvider {
     fun getToken(): String?
 }
 
-class TokenManager(context: Context) : TokenProvider {
+interface TokenSessionStore : TokenProvider {
+    fun saveToken(token: String)
+    fun saveUserEmail(email: String)
+    fun getUserEmail(): String?
+    fun clear()
+}
+
+class TokenManager(context: Context) : TokenSessionStore {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("kuliner_pos_prefs", Context.MODE_PRIVATE)
 
-    fun saveToken(token: String) {
+    override fun saveToken(token: String) {
         prefs.edit().putString("jwt_token", token).apply()
     }
 
@@ -19,15 +26,15 @@ class TokenManager(context: Context) : TokenProvider {
         return prefs.getString("jwt_token", null)
     }
 
-    fun saveUserEmail(email: String) {
+    override fun saveUserEmail(email: String) {
         prefs.edit().putString("user_email", email).apply()
     }
 
-    fun getUserEmail(): String? {
+    override fun getUserEmail(): String? {
         return prefs.getString("user_email", null)
     }
 
-    fun clear() {
+    override fun clear() {
         prefs.edit().clear().apply()
     }
 }

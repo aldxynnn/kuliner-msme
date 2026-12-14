@@ -2,6 +2,7 @@ package com.kuliner.msme.admin
 
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -9,6 +10,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import com.kuliner.msme.admin.data.api.SessionEvents
 import com.kuliner.msme.admin.data.api.TokenManager
 import com.kuliner.msme.admin.notification.NotificationCenter
 import com.kuliner.msme.admin.notification.OrderMonitorEffect
@@ -30,6 +32,25 @@ class MainActivity : ComponentActivity() {
             KulinerAdminTheme {
                 var isLoggedIn by remember { mutableStateOf(!tokenManager.getToken().isNullOrBlank()) }
 
+                fun performLogout() {
+                    TokenManager(this@MainActivity).clear()
+                    OrderMonitorService.stop(this@MainActivity)
+                    NotificationCenter.clear(this@MainActivity)
+                    isLoggedIn = false
+                }
+
+                LaunchedEffect(isLoggedIn) {
+                    if (!isLoggedIn) return@LaunchedEffect
+                    SessionEvents.unauthorized.collect {
+                        performLogout()
+                        Toast.makeText(
+                            this@MainActivity,
+                            "Sesi berakhir, silakan masuk kembali.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
@@ -38,12 +59,7 @@ class MainActivity : ComponentActivity() {
                         OrderMonitorEffect()
                         MainScreen(
                             openOrdersSignal = openOrdersSignal.intValue,
-                            onLogout = {
-                                TokenManager(this@MainActivity).clear()
-                                OrderMonitorService.stop(this@MainActivity)
-                                NotificationCenter.clear(this@MainActivity)
-                                isLoggedIn = false
-                            }
+                            onLogout = { performLogout() }
                         )
                     } else {
                         LoginScreen(

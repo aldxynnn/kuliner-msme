@@ -29,11 +29,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.*
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.ManageViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.MultipartBody
 import okhttp3.RequestBody.Companion.asRequestBody
@@ -44,36 +45,30 @@ import java.io.FileOutputStream
 @Composable
 fun ProductsScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: ManageViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val products = uiState.products
+    val categories = uiState.categories
+    val isLoading = uiState.isLoadingProducts
 
-    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
-    var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(true) }
 
     var isSheetVisible by remember { mutableStateOf(false) }
     var editingProduct by remember { mutableStateOf<Product?>(null) }
     var isSortingMode by remember { mutableStateOf(false) }
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val catRes = api.getCategories()
-                val prodRes = api.getProducts(categoryId = selectedCategoryId)
-
-                if (catRes.isSuccessful && catRes.body() != null) categories = catRes.body()!!
-                if (prodRes.isSuccessful && prodRes.body() != null) products = prodRes.body()!!
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    fun loadData() = viewModel.loadProducts(selectedCategoryId)
 
     LaunchedEffect(selectedCategoryId) { loadData() }
+
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
+    }
 
     val displayedProducts = remember(products, searchQuery, isSortingMode) {
         if (isSortingMode || searchQuery.isBlank()) {
@@ -83,71 +78,17 @@ fun ProductsScreen() {
         }
     }
 
-    fun handleToggleAvailability(productId: String, isAvailable: Boolean) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.toggleAvailability(productId, ToggleAvailabilityRequest(isAvailable))
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Stok menu diperbarui", Toast.LENGTH_SHORT).show()
-                    loadData()
-                } else {
-                    val errorBody = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal ubah stok ($errorBody)", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    fun handleToggleAvailability(productId: String, isAvailable: Boolean) =
+        viewModel.toggleProductAvailability(productId, isAvailable, selectedCategoryId)
 
-    fun handleDeleteProduct(productId: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.deleteProduct(productId)
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Menu dihapus", Toast.LENGTH_SHORT).show()
-                    loadData()
-                } else {
-                    val errorBody = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal hapus menu ($errorBody)", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    fun handleDeleteProduct(productId: String) =
+        viewModel.deleteProduct(productId, selectedCategoryId)
 
-    fun moveItem(index: Int, direction: Int) {
-        val targetIndex = index + direction
-        if (targetIndex in products.indices) {
-            val mutableList = products.toMutableList()
-            val item = mutableList.removeAt(index)
-            mutableList.add(targetIndex, item)
-            products = mutableList
-        }
-    }
+    fun moveItem(index: Int, direction: Int) =
+        viewModel.moveProduct(index, direction)
 
-    fun handleSaveOrder() {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.reorderProducts(ReorderProductsRequest(products.map { it.id }))
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Urutan menu disimpan", Toast.LENGTH_SHORT).show()
-                    isSortingMode = false
-                    loadData()
-                } else {
-                    val code = res.code()
-                    val errorBody = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal simpan urutan ($code): $errorBody", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-            }
-        }
-    }
+    fun handleSaveOrder() =
+        viewModel.saveProductOrder(selectedCategoryId) { isSortingMode = false }
 
     Box(
         modifier = Modifier
@@ -505,41 +446,30 @@ fun ProductsScreen() {
         }
         var isAvailable by remember(editingProduct) { mutableStateOf(editingProduct?.isAvailable ?: true) }
         var imageUrl by remember(editingProduct) { mutableStateOf(editingProduct?.image ?: "") }
-        var isUploadingPhoto by remember { mutableStateOf(false) }
+        val isUploadingPhoto = uiState.isUploadingPhoto
 
         val photoPickerLauncher = rememberLauncherForActivityResult(
             contract = ActivityResultContracts.GetContent()
         ) { uri: Uri? ->
             if (uri != null) {
-                isUploadingPhoto = true
-                scope.launch {
-                    try {
-                        val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
-                        val extension = when {
-                            mimeType.contains("png") -> ".png"
-                            mimeType.contains("webp") -> ".webp"
-                            else -> ".jpg"
-                        }
-                        val file = File(context.cacheDir, "upload_product_${System.currentTimeMillis()}$extension")
-                        context.contentResolver.openInputStream(uri)?.use { input ->
-                            FileOutputStream(file).use { output -> input.copyTo(output) }
-                        }
-
-                        val reqFile = file.asRequestBody(mimeType.toMediaTypeOrNull())
-                        val body = MultipartBody.Part.createFormData("file", file.name, reqFile)
-                        val uploadRes = RetrofitClient.getApiService(context).uploadProductImage(body)
-                        if (uploadRes.isSuccessful && uploadRes.body() != null) {
-                            imageUrl = uploadRes.body()!!.imageUrl
-                            Toast.makeText(context, "Foto piring diunggah", Toast.LENGTH_SHORT).show()
-                        } else {
-                            val errBody = uploadRes.errorBody()?.string() ?: uploadRes.message()
-                            Toast.makeText(context, "Gagal unggah foto (${uploadRes.code()}): $errBody", Toast.LENGTH_LONG).show()
-                        }
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Error unggah: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-                    } finally {
-                        isUploadingPhoto = false
+                try {
+                    val mimeType = context.contentResolver.getType(uri) ?: "image/jpeg"
+                    val extension = when {
+                        mimeType.contains("png") -> ".png"
+                        mimeType.contains("webp") -> ".webp"
+                        else -> ".jpg"
                     }
+                    val file = File(context.cacheDir, "upload_product_${System.currentTimeMillis()}$extension")
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(file).use { output -> input.copyTo(output) }
+                    }
+                    val reqFile = file.asRequestBody(mimeType.toMediaTypeOrNull())
+                    val body = MultipartBody.Part.createFormData("file", file.name, reqFile)
+                    viewModel.uploadProductImage(body) { uploadedUrl ->
+                        imageUrl = uploadedUrl
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Error unggah: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
                 }
             }
         }
@@ -662,29 +592,20 @@ fun ProductsScreen() {
                     onClick = {
                         val p = priceStr.toIntOrNull() ?: 0
                         if (name.isNotBlank() && p > 0 && categoryId.isNotBlank()) {
-                            scope.launch {
-                                val api = RetrofitClient.getApiService(context)
-                                val req = CreateProductRequest(
-                                    categoryId = categoryId,
-                                    name = name.trim(),
-                                    description = description.ifBlank { null },
-                                    price = p,
-                                    image = imageUrl.ifBlank { null },
-                                    isAvailable = isAvailable
-                                )
-                                val res = if (editingProduct != null) {
-                                    api.updateProduct(editingProduct!!.id, req)
-                                } else {
-                                    api.createProduct(req)
-                                }
-                                if (res.isSuccessful) {
-                                    Toast.makeText(context, "Menu disimpan", Toast.LENGTH_SHORT).show()
-                                    isSheetVisible = false
-                                    loadData()
-                                } else {
-                                    val err = res.errorBody()?.string() ?: res.message()
-                                    Toast.makeText(context, "Gagal simpan: $err", Toast.LENGTH_LONG).show()
-                                }
+                            val req = CreateProductRequest(
+                                categoryId = categoryId,
+                                name = name.trim(),
+                                description = description.ifBlank { null },
+                                price = p,
+                                image = imageUrl.ifBlank { null },
+                                isAvailable = isAvailable
+                            )
+                            viewModel.saveProduct(
+                                editingId = editingProduct?.id,
+                                request = req,
+                                selectedCategoryId = selectedCategoryId
+                            ) {
+                                isSheetVisible = false
                             }
                         }
                     },

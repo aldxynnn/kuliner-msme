@@ -20,58 +20,36 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.Category
 import com.kuliner.msme.admin.data.model.CreateCategoryRequest
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.ManageViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 @Composable
 fun CategoriesScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: ManageViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val categories = uiState.categories
+    val isLoading = uiState.isLoadingCategories
 
-    var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
     var isDialogVisible by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.getCategories()
-                if (res.isSuccessful && res.body() != null) {
-                    categories = res.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
+    LaunchedEffect(Unit) { viewModel.loadCategories() }
+
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
     }
 
-    LaunchedEffect(Unit) { loadData() }
-
-    fun handleDelete(id: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.deleteCategory(id)
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Kategori dihapus", Toast.LENGTH_SHORT).show()
-                    loadData()
-                } else {
-                    val err = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal menghapus: $err", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    fun handleDelete(id: String) = viewModel.deleteCategory(id)
 
     Box(
         modifier = Modifier
@@ -258,21 +236,11 @@ fun CategoriesScreen() {
                 Button(
                     onClick = {
                         if (name.isNotBlank()) {
-                            scope.launch {
-                                val api = RetrofitClient.getApiService(context)
-                                val req = CreateCategoryRequest(name.trim(), description.ifBlank { null })
-                                val res = if (editingCategory != null) {
-                                    api.updateCategory(editingCategory!!.id, req)
-                                } else {
-                                    api.createCategory(req)
-                                }
-                                if (res.isSuccessful) {
-                                    Toast.makeText(context, "Kategori disimpan", Toast.LENGTH_SHORT).show()
-                                    isDialogVisible = false
-                                    loadData()
-                                } else {
-                                    Toast.makeText(context, "Gagal menyimpan kategori", Toast.LENGTH_SHORT).show()
-                                }
+                            viewModel.saveCategory(
+                                editingId = editingCategory?.id,
+                                request = CreateCategoryRequest(name.trim(), description.ifBlank { null })
+                            ) {
+                                isDialogVisible = false
                             }
                         }
                     },

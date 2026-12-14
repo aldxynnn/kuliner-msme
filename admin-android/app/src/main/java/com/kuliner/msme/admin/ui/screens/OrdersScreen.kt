@@ -25,15 +25,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.ConfirmPaymentRequest
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.Order
-import com.kuliner.msme.admin.data.model.ReceiptInfo
-import com.kuliner.msme.admin.data.model.UpdateOrderStatusRequest
+import com.kuliner.msme.admin.domain.OrderWorkflowPolicy
 import com.kuliner.msme.admin.notification.OrderAlerts
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.OrdersViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,10 +40,13 @@ fun OrdersScreen(
     initialStatusFilter: String? = null
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: OrdersViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val allOrders = uiState.orders
+    val isLoading = uiState.isLoading
 
-    var allOrders by remember { mutableStateOf<List<Order>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
     // "ACTIVE" focuses rush-hour tickets; null = all; or exact status string
     var selectedFilter by remember(initialStatusFilter) {
         mutableStateOf(initialStatusFilter ?: "ACTIVE")
@@ -54,23 +56,9 @@ fun OrdersScreen(
 
     var selectedOrderForDetails by remember { mutableStateOf<Order?>(null) }
     var orderPendingCancel by remember { mutableStateOf<Order?>(null) }
-    var receiptInfoToPrint by remember { mutableStateOf<ReceiptInfo?>(null) }
+    val receiptInfoToPrint = uiState.receiptToPrint
 
-    fun loadOrders() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val response = api.getOrders()
-                if (response.isSuccessful && response.body() != null) {
-                    allOrders = response.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    fun loadOrders() = viewModel.loadOrders()
 
     LaunchedEffect(Unit) { loadOrders() }
 
@@ -78,62 +66,32 @@ fun OrdersScreen(
         OrderAlerts.newOrders.collect { loadOrders() }
     }
 
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
+    }
+
     fun handleUpdateStatus(orderId: String, newStatus: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val response = api.updateOrderStatus(orderId, UpdateOrderStatusRequest(newStatus))
-                if (response.isSuccessful) {
-                    selectedOrderForDetails = null
-                    loadOrders()
-                }
-            } catch (_: Exception) {
-            }
+        viewModel.updateStatus(orderId, newStatus) {
+            selectedOrderForDetails = null
         }
     }
 
     fun handleConfirmPaymentDirect(orderId: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.confirmPayment(ConfirmPaymentRequest(orderId))
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Pembayaran terverifikasi LUNAS", Toast.LENGTH_SHORT).show()
-                    selectedOrderForDetails = null
-                    loadOrders()
-                }
-            } catch (_: Exception) {
-            }
+        viewModel.confirmPayment(orderId) {
+            selectedOrderForDetails = null
         }
     }
 
-    fun handleCancelOrder(orderId: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val response = api.cancelOrder(orderId)
-                if (response.isSuccessful) {
-                    selectedOrderForDetails = null
-                    orderPendingCancel = null
-                    loadOrders()
-                }
-            } catch (_: Exception) {
-            }
+    fun handleCancelOrder(order: Order) {
+        viewModel.cancelOrder(order) {
+            selectedOrderForDetails = null
+            orderPendingCancel = null
         }
     }
 
-    fun handleLoadReceipt(orderId: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val response = api.getReceipt(orderId)
-                if (response.isSuccessful && response.body() != null) {
-                    receiptInfoToPrint = response.body()
-                }
-            } catch (_: Exception) {
-            }
-        }
-    }
+    fun handleLoadReceipt(orderId: String) = viewModel.loadReceipt(orderId)
 
     val activeStatuses = setOf(
         "MENUNGGU_PEMBAYARAN",
@@ -759,7 +717,7 @@ fun OrdersScreen(
             },
             confirmButton = {
                 Button(
-                    onClick = { handleCancelOrder(target.id) },
+                    onClick = { handleCancelOrder(target) },
                     shape = AromaShapes.Pill,
                     colors = ButtonDefaults.buttonColors(containerColor = Cabai800, contentColor = PlateWhite)
                 ) {
@@ -777,17 +735,17 @@ fun OrdersScreen(
     if (receiptInfoToPrint != null) {
         ReceiptDialog(
             receipt = receiptInfoToPrint,
-            onDismiss = { receiptInfoToPrint = null }
+            onDismiss = { viewModel.dismissReceipt() }
         )
     }
 }
 
 private fun nextKitchenAction(order: Order): Triple<String, String, Color>? {
-    if (order.paymentStatus != "PAID") return null
-    return when (order.orderStatus) {
-        "MENUNGGU_DIPROSES" -> Triple("DIPROSES", "Mulai goreng", Sambal600)
-        "DIPROSES" -> Triple("SIAP_DISAJIKAN", "Siap saji", Daun600)
-        "SIAP_DISAJIKAN" -> Triple("SELESAI", "Tandai selesai", Arang900)
+    val nextStatus = OrderWorkflowPolicy.nextKitchenStatus(order) ?: return null
+    return when (nextStatus) {
+        "DIPROSES" -> Triple(nextStatus, "Mulai goreng", Sambal600)
+        "SIAP_DISAJIKAN" -> Triple(nextStatus, "Siap saji", Daun600)
+        "SELESAI" -> Triple(nextStatus, "Tandai selesai", Arang900)
         else -> null
     }
 }

@@ -22,12 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.CreateExpenseRequest
-import com.kuliner.msme.admin.data.model.Expense
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.ManageViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 private val EXPENSE_QUICK_CATEGORIES = listOf(
     "Bahan Baku",
@@ -41,46 +40,23 @@ private val EXPENSE_QUICK_CATEGORIES = listOf(
 @Composable
 fun ExpensesScreen() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-
-    var expenses by remember { mutableStateOf<List<Expense>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
+    val viewModel: ManageViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val expenses = uiState.expenses
+    val isLoading = uiState.isLoadingExpenses
     var isSheetVisible by remember { mutableStateOf(false) }
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.getExpenses()
-                if (res.isSuccessful && res.body() != null) {
-                    expenses = res.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
+    LaunchedEffect(Unit) { viewModel.loadExpenses() }
+
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
     }
 
-    LaunchedEffect(Unit) { loadData() }
-
-    fun handleDelete(id: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.deleteExpense(id)
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Catatan biaya dihapus", Toast.LENGTH_SHORT).show()
-                    loadData()
-                } else {
-                    Toast.makeText(context, "Gagal menghapus biaya", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    fun handleDelete(id: String) = viewModel.deleteExpense(id)
 
     val totalExpense = expenses.sumOf { it.amount }
 
@@ -316,18 +292,8 @@ fun ExpensesScreen() {
                     onClick = {
                         val amt = amountStr.toIntOrNull() ?: 0
                         if (description.isNotBlank() && amt > 0) {
-                            scope.launch {
-                                val api = RetrofitClient.getApiService(context)
-                                val res = api.createExpense(
-                                    CreateExpenseRequest(description.trim(), amt, category.trim())
-                                )
-                                if (res.isSuccessful) {
-                                    Toast.makeText(context, "Biaya dicatat", Toast.LENGTH_SHORT).show()
-                                    isSheetVisible = false
-                                    loadData()
-                                } else {
-                                    Toast.makeText(context, "Gagal mencatat biaya", Toast.LENGTH_SHORT).show()
-                                }
+                            viewModel.createExpense(description, amt, category) {
+                                isSheetVisible = false
                             }
                         }
                     },

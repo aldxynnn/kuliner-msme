@@ -8,7 +8,9 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -61,5 +63,28 @@ class AuthInterceptorTest {
 
         val recorded = server.takeRequest()
         assertNull(recorded.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `invokes onUnauthorized on 401 for protected endpoints but ignores 401 on auth login`() {
+        var unauthorizedTriggered = 0
+        val provider = object : TokenProvider {
+            override fun getToken(): String = "expired-token"
+        }
+        val client = OkHttpClient.Builder()
+            .addInterceptor(AuthInterceptor(provider) { unauthorizedTriggered += 1 })
+            .build()
+
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        client.newCall(Request.Builder().url(server.url("/api/auth/login")).build()).execute().use {
+            assertEquals(401, it.code)
+        }
+        assertEquals(0, unauthorizedTriggered)
+
+        server.enqueue(MockResponse().setResponseCode(401).setBody("{}"))
+        client.newCall(Request.Builder().url(server.url("/api/orders")).build()).execute().use {
+            assertEquals(401, it.code)
+        }
+        assertEquals(1, unauthorizedTriggered)
     }
 }

@@ -25,17 +25,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.ConfirmPaymentRequest
-import com.kuliner.msme.admin.data.model.DashboardSummary
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.Order
-import com.kuliner.msme.admin.data.model.UpdateOrderStatusRequest
 import com.kuliner.msme.admin.data.model.User
 import com.kuliner.msme.admin.notification.OrderAlerts
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.friendlyUserName
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.DashboardViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 import java.util.Calendar
 
 /**
@@ -48,31 +46,16 @@ fun DashboardScreen(
     user: User? = null
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var summary by remember { mutableStateOf<DashboardSummary?>(null) }
-    var liveOrders by remember { mutableStateOf<List<Order>>(emptyList()) }
-    var isLoading by remember { mutableStateOf(true) }
-    var busyOrderId by remember { mutableStateOf<String?>(null) }
+    val viewModel: DashboardViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val summary = uiState.summary
+    val liveOrders = uiState.liveOrders
+    val isLoading = uiState.isLoading
+    val busyOrderId = uiState.busyOrderId
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val response = api.getDashboardSummary()
-                if (response.isSuccessful) {
-                    summary = response.body()
-                }
-                val ordRes = api.getOrders()
-                if (ordRes.isSuccessful && ordRes.body() != null) {
-                    liveOrders = ordRes.body()!!
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
-    }
+    fun loadData() = viewModel.loadData()
 
     LaunchedEffect(Unit) { loadData() }
 
@@ -80,41 +63,17 @@ fun DashboardScreen(
         OrderAlerts.newOrders.collect { loadData() }
     }
 
-    fun handleQuickAdvance(order: Order, nextStatus: String) {
-        if (busyOrderId != null) return
-        busyOrderId = order.id
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.updateOrderStatus(order.id, UpdateOrderStatusRequest(nextStatus))
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Status ${order.orderNumber} diperbarui", Toast.LENGTH_SHORT).show()
-                    loadData()
-                }
-            } catch (_: Exception) {
-            } finally {
-                busyOrderId = null
-            }
-        }
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
     }
 
-    fun handleQuickConfirmPay(order: Order) {
-        if (busyOrderId != null) return
-        busyOrderId = order.id
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.confirmPayment(ConfirmPaymentRequest(order.id))
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "${order.orderNumber} LUNAS & masuk dapur", Toast.LENGTH_SHORT).show()
-                    loadData()
-                }
-            } catch (_: Exception) {
-            } finally {
-                busyOrderId = null
-            }
-        }
-    }
+    fun handleQuickAdvance(order: Order, nextStatus: String) =
+        viewModel.quickAdvance(order, nextStatus)
+
+    fun handleQuickConfirmPay(order: Order) =
+        viewModel.quickConfirmPay(order)
 
     val unpaidCount = liveOrders.count { it.orderStatus == "MENUNGGU_PEMBAYARAN" }
         .takeIf { liveOrders.isNotEmpty() } ?: (summary?.pendingPaymentsCount ?: 0)

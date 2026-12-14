@@ -12,27 +12,45 @@ object RetrofitClient {
     // Defaults to production Railway API (override locally via local.properties aroma.apiBaseUrl)
     private val BASE_URL = BuildConfig.API_BASE_URL
 
+    @Volatile
+    private var cachedApiService: ApiService? = null
+
     fun getApiService(context: Context): ApiService {
-        val appContext = context.applicationContext
-        val tokenManager = TokenManager(appContext)
+        cachedApiService?.let { return it }
+        synchronized(this) {
+            cachedApiService?.let { return it }
+            val appContext = context.applicationContext
+            val tokenManager = TokenManager(appContext)
 
-        val loggingInterceptor = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
+            val loggingInterceptor = HttpLoggingInterceptor().apply {
+                level = if (BuildConfig.DEBUG) {
+                    HttpLoggingInterceptor.Level.BODY
+                } else {
+                    HttpLoggingInterceptor.Level.NONE
+                }
+            }
+
+            val okHttpClient = OkHttpClient.Builder()
+                .addInterceptor(
+                    AuthInterceptor(
+                        tokenProvider = tokenManager,
+                        onUnauthorized = { SessionEvents.notifyUnauthorized() }
+                    )
+                )
+                .addInterceptor(loggingInterceptor)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .build()
+
+            val retrofit = Retrofit.Builder()
+                .baseUrl(BASE_URL)
+                .client(okHttpClient)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+
+            return retrofit.create(ApiService::class.java).also {
+                cachedApiService = it
+            }
         }
-
-        val okHttpClient = OkHttpClient.Builder()
-            .addInterceptor(AuthInterceptor(tokenManager))
-            .addInterceptor(loggingInterceptor)
-            .connectTimeout(15, TimeUnit.SECONDS)
-            .readTimeout(15, TimeUnit.SECONDS)
-            .build()
-
-        val retrofit = Retrofit.Builder()
-            .baseUrl(BASE_URL)
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-
-        return retrofit.create(ApiService::class.java)
     }
 }

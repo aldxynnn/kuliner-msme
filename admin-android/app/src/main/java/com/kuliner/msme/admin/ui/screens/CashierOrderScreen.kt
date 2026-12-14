@@ -28,11 +28,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.kuliner.msme.admin.data.api.RetrofitClient
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.kuliner.msme.admin.data.model.*
+import com.kuliner.msme.admin.domain.CashierCalculator
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
-import kotlinx.coroutines.launch
+import com.kuliner.msme.admin.ui.viewmodel.CashierOrderViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 
 data class CartItem(
     val product: Product,
@@ -56,11 +58,19 @@ fun CashierOrderScreen(
     onOrderCreated: () -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val viewModel: CashierOrderViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
 
-    var categories by remember { mutableStateOf<List<Category>>(emptyList()) }
-    var products by remember { mutableStateOf<List<Product>>(emptyList()) }
-    var tables by remember { mutableStateOf<List<Table>>(emptyList()) }
+    val categories = uiState.categories
+    val products = uiState.products
+    val tables = uiState.tables
+    val cartItems = uiState.cartItems
+    val totalCartCount = uiState.totalCount
+    val totalCartPrice = uiState.totalPrice
+    val isLoading = uiState.isLoading
+    val isSubmitting = uiState.isSubmitting
 
     var selectedCategoryId by remember { mutableStateOf<String?>(null) }
     var orderType by remember { mutableStateOf("DINE_IN") } // "DINE_IN" or "TAKE_AWAY"
@@ -71,42 +81,23 @@ fun CashierOrderScreen(
     var cashReceivedText by remember { mutableStateOf("") }
     var searchQuery by remember { mutableStateOf("") }
 
-    val cartItems = remember { mutableStateListOf<CartItem>() }
     var isCartSheetVisible by remember { mutableStateOf(false) }
     var isTablePickerVisible by remember { mutableStateOf(false) }
     var editingNoteItem by remember { mutableStateOf<CartItem?>(null) }
-    var isLoading by remember { mutableStateOf(true) }
-    var isSubmitting by remember { mutableStateOf(false) }
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val catRes = api.getCategories()
-                val prodRes = api.getProducts()
-                val tableRes = api.getTables()
+    LaunchedEffect(Unit) { viewModel.loadCatalog() }
 
-                if (catRes.isSuccessful && catRes.body() != null) categories = catRes.body()!!
-                if (prodRes.isSuccessful && prodRes.body() != null) products = prodRes.body()!!
-                if (tableRes.isSuccessful && tableRes.body() != null) tables = tableRes.body()!!
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
     }
-
-    LaunchedEffect(Unit) { loadData() }
 
     val filteredProducts = products.filter { product ->
         val matchesCategory = selectedCategoryId == null || product.categoryId == selectedCategoryId
         val matchesSearch = searchQuery.isBlank() || product.name.contains(searchQuery, ignoreCase = true)
         matchesCategory && matchesSearch
     }
-
-    val totalCartCount = cartItems.sumOf { it.quantity }
-    val totalCartPrice = cartItems.sumOf { it.product.price * it.quantity }
 
     LaunchedEffect(totalCartPrice) {
         if (totalCartPrice > 0) {
@@ -119,94 +110,29 @@ fun CashierOrderScreen(
         }
     }
 
-    fun handleAddToCart(product: Product) {
-        val index = cartItems.indexOfFirst { it.product.id == product.id }
-        if (index > -1) {
-            val existing = cartItems[index]
-            cartItems[index] = existing.copy(quantity = existing.quantity + 1)
-        } else {
-            cartItems.add(CartItem(product, 1, ""))
-        }
-    }
+    fun handleAddToCart(product: Product) = viewModel.addToCart(product)
 
-    fun handleUpdateQty(productId: String, delta: Int) {
-        val index = cartItems.indexOfFirst { it.product.id == productId }
-        if (index > -1) {
-            val item = cartItems[index]
-            val newQty = item.quantity + delta
-            if (newQty <= 0) {
-                cartItems.removeAt(index)
-            } else {
-                cartItems[index] = item.copy(quantity = newQty)
-            }
-        }
-    }
+    fun handleUpdateQty(productId: String, delta: Int) = viewModel.updateQuantity(productId, delta)
 
-    fun handleUpdateNote(productId: String, note: String) {
-        val index = cartItems.indexOfFirst { it.product.id == productId }
-        if (index > -1) {
-            cartItems[index] = cartItems[index].copy(notes = note.trim())
-        }
-    }
+    fun handleUpdateNote(productId: String, note: String) = viewModel.updateNote(productId, note)
 
-    fun handleRemoveItem(productId: String) {
-        cartItems.removeAll { it.product.id == productId }
-    }
+    fun handleRemoveItem(productId: String) = viewModel.removeItem(productId)
 
     fun handleCreateOrder() {
-        if (cartItems.isEmpty()) {
-            Toast.makeText(context, "Nota kasir masih kosong", Toast.LENGTH_SHORT).show()
-            return
-        }
-        if (orderType == "DINE_IN" && selectedTable == null) {
-            Toast.makeText(context, "Pilih nomor meja dulu untuk makan di sini", Toast.LENGTH_SHORT).show()
+        if (orderType == "DINE_IN" && selectedTable == null && cartItems.isNotEmpty()) {
             isTablePickerVisible = true
-            return
         }
-        if (isSubmitting) return
-
-        isSubmitting = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val payload = CreateOrderPayload(
-                    customerName = customerName.ifBlank { null },
-                    orderType = orderType,
-                    tableNumber = if (orderType == "DINE_IN") selectedTable?.tableNumber else null,
-                    tableId = if (orderType == "DINE_IN") selectedTable?.id else null,
-                    paymentMethod = paymentMethod,
-                    paymentStatus = if (markPaidImmediately) "PAID" else "PENDING",
-                    items = cartItems.map {
-                        OrderItemPayload(
-                            productId = it.product.id,
-                            quantity = it.quantity,
-                            notes = it.notes.ifBlank { null }
-                        )
-                    }
-                )
-
-                val res = api.createCashierOrder(payload)
-                if (res.isSuccessful && res.body() != null) {
-                    val toastText = if (markPaidImmediately) {
-                        "Pesanan LUNAS & langsung masuk antrean dapur!"
-                    } else {
-                        "Pesanan dibuat (menunggu pembayaran)"
-                    }
-                    Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
-                    cartItems.clear()
-                    customerName = ""
-                    cashReceivedText = ""
-                    isCartSheetVisible = false
-                    onOrderCreated()
-                } else {
-                    val err = res.errorBody()?.string() ?: res.message()
-                    Toast.makeText(context, "Gagal buat pesanan: $err", Toast.LENGTH_LONG).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_LONG).show()
-            } finally {
-                isSubmitting = false
-            }
+        viewModel.submitOrder(
+            orderType = orderType,
+            selectedTable = selectedTable,
+            customerName = customerName,
+            paymentMethod = paymentMethod,
+            markPaidImmediately = markPaidImmediately
+        ) {
+            customerName = ""
+            cashReceivedText = ""
+            isCartSheetVisible = false
+            onOrderCreated()
         }
     }
 
@@ -835,7 +761,7 @@ private fun CashierNotaContent(
     onClose: (() -> Unit)?
 ) {
     val receivedAmount = cashReceivedText.filter { it.isDigit() }.toIntOrNull() ?: 0
-    val changeAmount = (receivedAmount - totalPrice).coerceAtLeast(0)
+    val changeAmount = CashierCalculator.calculateCashChange(totalPrice, receivedAmount) ?: 0
     val needsCashCalc = paymentMethod == "CASH" && markPaidImmediately && totalPrice > 0
 
     Column(

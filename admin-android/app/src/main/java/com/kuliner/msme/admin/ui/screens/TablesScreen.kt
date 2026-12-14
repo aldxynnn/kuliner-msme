@@ -31,74 +31,41 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
-import com.kuliner.msme.admin.data.api.RetrofitClient
-import com.kuliner.msme.admin.data.model.CreateTableRequest
 import com.kuliner.msme.admin.data.model.Table
 import com.kuliner.msme.admin.data.model.formatTableQrUrl
 import com.kuliner.msme.admin.ui.components.*
 import com.kuliner.msme.admin.ui.theme.*
 import com.kuliner.msme.admin.ui.util.TableQrPrinter
+import com.kuliner.msme.admin.ui.viewmodel.ManageViewModel
+import com.kuliner.msme.admin.ui.viewmodel.PosViewModelFactory
 import kotlinx.coroutines.launch
 
 @Composable
 fun TablesScreen() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val viewModel: ManageViewModel = viewModel(
+        factory = remember(context) { PosViewModelFactory(context) }
+    )
+    val uiState by viewModel.uiState.collectAsState()
+    val tables = uiState.tables
+    val occupiedTableIds = uiState.occupiedTableIds
+    val isLoading = uiState.isLoadingTables
 
-    var tables by remember { mutableStateOf<List<Table>>(emptyList()) }
-    var occupiedTableIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var isLoading by remember { mutableStateOf(true) }
     var isDialogVisible by remember { mutableStateOf(false) }
     var selectedQrTable by remember { mutableStateOf<Table?>(null) }
 
-    fun loadData() {
-        isLoading = true
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.getTables()
-                if (res.isSuccessful && res.body() != null) {
-                    tables = res.body()!!
-                }
-                val ordersRes = api.getOrders()
-                if (ordersRes.isSuccessful && ordersRes.body() != null) {
-                    val activeStatuses = setOf(
-                        "MENUNGGU_PEMBAYARAN",
-                        "MENUNGGU_DIPROSES",
-                        "DIPROSES",
-                        "SIAP_DISAJIKAN"
-                    )
-                    occupiedTableIds = ordersRes.body()!!
-                        .filter { it.orderType == "DINE_IN" && it.orderStatus in activeStatuses }
-                        .mapNotNull { it.tableId ?: it.table?.id }
-                        .toSet()
-                }
-            } catch (_: Exception) {
-            } finally {
-                isLoading = false
-            }
-        }
+    LaunchedEffect(Unit) { viewModel.loadTables() }
+
+    LaunchedEffect(uiState.toastMessage) {
+        val msg = uiState.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        viewModel.consumeToast()
     }
 
-    LaunchedEffect(Unit) { loadData() }
-
-    fun handleDelete(id: String) {
-        scope.launch {
-            try {
-                val api = RetrofitClient.getApiService(context)
-                val res = api.deleteTable(id)
-                if (res.isSuccessful) {
-                    Toast.makeText(context, "Meja dihapus", Toast.LENGTH_SHORT).show()
-                    loadData()
-                } else {
-                    Toast.makeText(context, "Gagal menghapus meja", Toast.LENGTH_SHORT).show()
-                }
-            } catch (e: Exception) {
-                Toast.makeText(context, "Error: ${e.localizedMessage}", Toast.LENGTH_SHORT).show()
-            }
-        }
-    }
+    fun handleDelete(id: String) = viewModel.deleteTable(id)
 
     Box(
         modifier = Modifier
@@ -291,16 +258,8 @@ fun TablesScreen() {
                 Button(
                     onClick = {
                         if (tableNum.isNotBlank()) {
-                            scope.launch {
-                                val api = RetrofitClient.getApiService(context)
-                                val res = api.createTable(CreateTableRequest(tableNum.trim()))
-                                if (res.isSuccessful) {
-                                    Toast.makeText(context, "Meja ditambahkan", Toast.LENGTH_SHORT).show()
-                                    isDialogVisible = false
-                                    loadData()
-                                } else {
-                                    Toast.makeText(context, "Gagal menambah meja", Toast.LENGTH_SHORT).show()
-                                }
+                            viewModel.createTable(tableNum) {
+                                isDialogVisible = false
                             }
                         }
                     },
